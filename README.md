@@ -37,7 +37,7 @@ Buka `http://localhost:8000`.
 
 ## Deploy dengan Streamlit
 
-Repository ini menyediakan `app.py` di root sebagai **Streamlit console untuk AOGI.Build**. File tersebut menjalankan modul AOGI.Build langsung di dalam proses Streamlit, sehingga tidak perlu menyiapkan URL API terpisah.
+Repository ini menyediakan `app.py` di root sebagai **Streamlit console untuk AOGI.Build** dengan tampilan hanya kolom chat. File tersebut menjalankan modul AOGI.Build langsung di dalam proses Streamlit, sehingga tidak perlu menyiapkan URL API terpisah.
 
 Jalankan secara lokal:
 
@@ -45,6 +45,8 @@ Jalankan secara lokal:
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+Kamu bisa mengobrol biasa seperti asisten AI. Jika pesan merupakan permintaan membuat aplikasi, AOGI.Build akan memulai workflow build dan menampilkan progresnya di chat. Target default adalah Static Web. Gunakan prefix `/streamlit`, `/flask`, `/fastapi`, `/react`, atau `/nextjs` untuk memilih target lain. Perintah `/status` menampilkan status proyek aktif dan `/help` menampilkan bantuan.
 
 Untuk Streamlit Community Cloud:
 
@@ -56,14 +58,22 @@ Untuk Streamlit Community Cloud:
 
 ### API key melalui Streamlit Secrets
 
-Kamu tidak perlu memasukkan API key secara manual di halaman Providers. Buka **App settings → Secrets** pada Streamlit Community Cloud, lalu tambahkan konfigurasi TOML berikut:
+Kamu tidak perlu memasukkan API key secara manual di aplikasi. Buka **App settings → Secrets** pada Streamlit Community Cloud, lalu tambahkan konfigurasi TOML berikut:
 
 ```toml
+[providers.groq]
+api_key = "ISI_GROQ_API_KEY"
+chat_model = "llama-3.3-70b-versatile"
+
 [providers.gemini]
 api_key = "ISI_GEMINI_API_KEY"
 
 [providers.nvidia]
 api_key = "ISI_NVIDIA_API_KEY"
+
+[routes.chat]
+provider = "groq"
+model = "llama-3.3-70b-versatile"
 
 [routes.general]
 provider = "gemini"
@@ -82,7 +92,7 @@ provider = "gemini"
 model = "gemini-2.0-flash"
 ```
 
-Setelah menyimpan Secrets, restart app. AOGI.Build akan memuat API key dan routing secara otomatis. Format alternatif yang juga didukung adalah `GEMINI_API_KEY`, `NVIDIA_API_KEY`, atau `AOGI_GEMINI_API_KEY` sebagai key flat di Secrets.
+Setelah menyimpan Secrets, restart app. AOGI.Build akan memuat API key dan routing secara otomatis. Chat biasa sekarang menggunakan route `chat` dengan provider **Groq** dan model default `llama-3.3-70b-versatile`. Jika `GROQ_API_KEY` tersedia tetapi route `chat` belum diisi, aplikasi akan otomatis membuat route chat Groq. Format alternatif yang juga didukung adalah `GEMINI_API_KEY`, `NVIDIA_API_KEY`, atau `AOGI_GEMINI_API_KEY` sebagai key flat di Secrets.
 
 Contoh lengkap tersedia di `.streamlit/secrets.toml.example`. Jangan commit file `secrets.toml` ke GitHub.
 
