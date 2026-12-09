@@ -18,10 +18,10 @@ def test_does_not_treat_normal_chat_as_build_request():
     assert not chat.is_build_request("Buatkan cerita pendek")
 
 
-def test_generate_chat_reply_uses_general_provider(monkeypatch):
+def test_generate_chat_reply_uses_chat_provider(monkeypatch):
     class FakeProviderManager:
         def complete(self, capability, messages, **kwargs):
-            assert capability == "general"
+            assert capability == "chat"
             assert messages[0]["role"] == "system"
             assert messages[-1]["content"] == "Halo"
             return ChatResponse(text="Halo! Ada yang bisa saya bantu?", provider="fake", model="fake-model")
