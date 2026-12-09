@@ -18,6 +18,7 @@ from aogx_build.api.routes import (
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
 from aogx_build.schemas import ProjectCreate
+from aogx_build.sidebar import render_sidebar
 from aogx_build.streamlit_config import apply_streamlit_secrets
 
 st.set_page_config(
@@ -329,6 +330,8 @@ def handle_prompt(prompt: str, *, mode: str = "auto", target: str = "static-web"
 def main() -> None:
     load_streamlit_secrets()
     ensure_session()
+    if render_sidebar() != "agent":
+        return  # Dashboard, Task, Support, dan Settings sengaja dikosongkan dulu
     if st.session_state["aogi_messages"]:
         render_messages()
     else:
