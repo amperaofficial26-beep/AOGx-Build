@@ -48,6 +48,10 @@ streamlit run app.py
 
 Kamu bisa mengobrol biasa seperti asisten AI. Jika pesan merupakan permintaan membuat aplikasi, AOGI.Build akan memulai workflow build dan menampilkan progresnya di chat. Target default adalah Static Web. Gunakan prefix `/streamlit`, `/flask`, `/fastapi`, `/react`, atau `/nextjs` untuk memilih target lain. Perintah `/status` menampilkan status proyek aktif dan `/help` menampilkan bantuan.
 
+Kolom chat memiliki tombol **+** untuk memilih file atau gambar dan membuka kamera (tergantung perangkat), tombol pengaturan untuk memilih mode Otomatis, Chat, atau Build dan target build, serta mikrofon untuk dikte bahasa Indonesia. Dikte memakai Web Speech API browser dan membutuhkan dukungan browser serta izin mikrofon. Model AI tetap mengikuti konfigurasi provider dan route di server, bukan pilihan model per sesi.
+
+Lampiran dibatasi 10 file dengan total 3 MB. File teks UTF-8 yang didukung diteruskan sebagai konteks, maksimal 20.000 karakter total; lampiran gambar ditampilkan di chat, tetapi gambar dan file nonteks belum dianalisis oleh backend. Lampiran berada di sesi chat dan bukan file proyek build. Tekan Enter untuk mengirim atau Shift+Enter untuk baris baru.
+
 Untuk Streamlit Community Cloud:
 
 1. Push branch yang berisi implementasi ini ke GitHub.
