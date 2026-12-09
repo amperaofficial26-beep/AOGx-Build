@@ -1,14 +1,16 @@
-/* Loader: logo kecil berputar pelan -> cepat -> pelan -> cepat, terus berulang */
+/* Loader: logo berputar 2x santai -> 5x cepat -> kembali santai, terus berulang.
+   Total siklus 5.6s = 4s santai (2 putaran, linear) + 1.6s cepat (5 putaran).
+   Kurva cepat dibuat agar kecepatan awal/akhirnya sama dengan fase santai (180deg/s),
+   jadi tidak ada patah saat berganti fase. Pusat rotasi = pusat lingkaran logo. */
 .aogi-loader{display:flex;align-items:center;gap:10px;margin:6px 0 12px;font-family:"Plus Jakarta Sans",system-ui,sans-serif}
-.aogi-spin{width:24px;height:24px;object-fit:contain;flex:none;animation:aogi-spin 2.4s linear infinite;filter:drop-shadow(0 0 6px rgba(196,181,253,.5))}
+.aogi-logo-wrap{flex:none;width:30px;height:30px;display:inline-block;filter:drop-shadow(0 0 6px rgba(196,181,253,.5))}
+.aogi-spin{display:block;width:30px;height:30px;transform-origin:50% 50%;will-change:transform;backface-visibility:hidden;
+  animation:aogi-spin 5.6s infinite}
 @keyframes aogi-spin{
-  0%{transform:rotate(0deg)}
-  25%{transform:rotate(40deg)}   /* pelan */
-  50%{transform:rotate(180deg)}  /* cepat */
-  75%{transform:rotate(220deg)}  /* pelan */
-  100%{transform:rotate(360deg)} /* cepat */
+  0%{transform:rotate(0deg);animation-timing-function:linear}
+  71.4286%{transform:rotate(720deg);animation-timing-function:cubic-bezier(.5,.08,.5,.92)}
+  100%{transform:rotate(2520deg)}
 }
-
 /* Teks aktivitas (Thinking / Reading / Writing / Testing) dengan cahaya yang berjalan */
 .aogi-glow{font-weight:700;font-size:.98rem;letter-spacing:-.01em;color:transparent;
   background:linear-gradient(100deg,#6f6f7c 0%,#6f6f7c 38%,#ffffff 50%,#6f6f7c 62%,#6f6f7c 100%);
@@ -18,7 +20,7 @@
 .aogi-dots i{font-style:normal;animation:aogi-dot 1.2s ease-in-out infinite;opacity:.25}
 @keyframes aogi-dot{0%,100%{opacity:.25}40%{opacity:1}}
 .aogi-detail{color:#7f7f88;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-@media(prefers-reduced-motion:reduce){.aogi-spin{animation-duration:6s}.aogi-glow{animation-duration:4s}}
+@media(prefers-reduced-motion:reduce){.aogi-spin{animation-duration:14s}.aogi-glow{animation-duration:4s}}
 
 /* Log langkah */
 .aogi-log{display:flex;flex-direction:column;gap:7px;margin:4px 0 10px;font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:.86rem}
