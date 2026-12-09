@@ -54,6 +54,38 @@ Untuk Streamlit Community Cloud:
 4. Isi **Main file path** dengan `app.py`.
 5. Pilih Python 3.11 atau 3.12, lalu klik **Deploy**.
 
+### API key melalui Streamlit Secrets
+
+Kamu tidak perlu memasukkan API key secara manual di halaman Providers. Buka **App settings → Secrets** pada Streamlit Community Cloud, lalu tambahkan konfigurasi TOML berikut:
+
+```toml
+[providers.gemini]
+api_key = "ISI_GEMINI_API_KEY"
+
+[providers.nvidia]
+api_key = "ISI_NVIDIA_API_KEY"
+
+[routes.general]
+provider = "gemini"
+model = "gemini-2.0-flash"
+
+[routes.reasoning]
+provider = "gemini"
+model = "gemini-2.0-flash"
+
+[routes.coding]
+provider = "gemini"
+model = "gemini-2.0-flash"
+
+[routes.review]
+provider = "gemini"
+model = "gemini-2.0-flash"
+```
+
+Setelah menyimpan Secrets, restart app. AOGI.Build akan memuat API key dan routing secara otomatis. Format alternatif yang juga didukung adalah `GEMINI_API_KEY`, `NVIDIA_API_KEY`, atau `AOGI_GEMINI_API_KEY` sebagai key flat di Secrets.
+
+Contoh lengkap tersedia di `.streamlit/secrets.toml.example`. Jangan commit file `secrets.toml` ke GitHub.
+
 Batasan Streamlit Community Cloud:
 
 - Filesystem bersifat sementara, sehingga database dan workspace dapat hilang saat app restart.
