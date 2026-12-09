@@ -9,7 +9,14 @@ from .providers.manager import provider_manager
 PROVIDER_IDS = ("groq", "openrouter", "xkiro", "gemini", "nvidia", "cohere", "tavily")
 CHAT_PROVIDER_IDS = set(PROVIDER_IDS) - {"tavily"}
 CAPABILITIES = {"general", "reasoning", "coding", "vision", "review", "rerank", "chat"}
-DEFAULT_GROQ_CHAT_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_GROQ_CHAT_MODEL = "openai/gpt-oss-120b"
+GROQ_CHAT_FALLBACK_MODEL = "openai/gpt-oss-20b"
+RETIRED_GROQ_MODELS = {
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3-32b",
+}
 
 
 def _nested(value: Any, *path: str) -> Any:
@@ -115,12 +122,21 @@ def apply_streamlit_secrets(secrets: Mapping[str, Any]) -> dict[str, Any]:
             ("AOGI_ROUTES",),
         ),
     )
-    routes: dict[str, dict[str, Any]] = {}
+    routes = dict(provider_manager.get_routes())
     if raw_routes:
         try:
-            routes = _normalize_routes(raw_routes)
+            routes.update(_normalize_routes(raw_routes))
         except Exception as exc:  # noqa: BLE001 - invalid route config must be visible
             summary["errors"].append(f"routes: {exc}")
+
+    chat_route = routes.get("chat") or {}
+    if chat_route.get("provider") == "groq" and chat_route.get("model") in RETIRED_GROQ_MODELS:
+        chat_route = {
+            "provider": "groq",
+            "model": DEFAULT_GROQ_CHAT_MODEL,
+            "fallbacks": [{"provider": "groq", "model": GROQ_CHAT_FALLBACK_MODEL}],
+        }
+        routes["chat"] = chat_route
 
     if "groq" in summary["providers"] and "chat" not in routes:
         chat_model = _first_value(
@@ -133,10 +149,13 @@ def apply_streamlit_secrets(secrets: Mapping[str, Any]) -> dict[str, Any]:
                 ("AOGI_GROQ_CHAT_MODEL",),
             ),
         )
+        model = str(chat_model or DEFAULT_GROQ_CHAT_MODEL).strip()
+        if model in RETIRED_GROQ_MODELS:
+            model = DEFAULT_GROQ_CHAT_MODEL
         routes["chat"] = {
             "provider": "groq",
-            "model": str(chat_model or DEFAULT_GROQ_CHAT_MODEL).strip(),
-            "fallbacks": [],
+            "model": model,
+            "fallbacks": [{"provider": "groq", "model": GROQ_CHAT_FALLBACK_MODEL}],
         }
 
     if routes and provider_manager.get_routes() != routes:
