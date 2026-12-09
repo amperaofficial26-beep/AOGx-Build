@@ -49,6 +49,19 @@ def test_groq_chat_route_is_configured_automatically():
     assert summary["providers"] == ["groq"]
     assert provider_manager.get_routes()["chat"] == {
         "provider": "groq",
-        "model": "llama-3.3-70b-versatile",
-        "fallbacks": [],
+        "model": "openai/gpt-oss-120b",
+        "fallbacks": [{"provider": "groq", "model": "openai/gpt-oss-20b"}],
     }
+
+
+def test_retired_groq_chat_model_is_migrated():
+    secrets = {
+        "GROQ_API_KEY": "groq-secret",
+        "AOGI_ROUTES": json.dumps(
+            {"chat": {"provider": "groq", "model": "llama-3.3-70b-versatile", "fallbacks": []}}
+        ),
+    }
+
+    apply_streamlit_secrets(secrets)
+
+    assert provider_manager.get_routes()["chat"]["model"] == "openai/gpt-oss-120b"
