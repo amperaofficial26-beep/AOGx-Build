@@ -37,7 +37,7 @@ Buka `http://localhost:8000`.
 
 ## Deploy dengan Streamlit
 
-Repository ini menyediakan `app.py` di root sebagai **Streamlit console untuk AOGI.Build** dengan tampilan hanya kolom chat. File tersebut menjalankan modul AOGI.Build langsung di dalam proses Streamlit, sehingga tidak perlu menyiapkan URL API terpisah.
+Repository ini menyediakan `app.py` di root sebagai **Streamlit console untuk AOGI.Build** dengan tampilan chat minimalis bertema gelap, bubble pengguna di kanan, dan jawaban AI tanpa bubble. File tersebut menjalankan modul AOGI.Build langsung di dalam proses Streamlit, sehingga tidak perlu menyiapkan URL API terpisah.
 
 Jalankan secara lokal:
 
@@ -63,7 +63,7 @@ Kamu tidak perlu memasukkan API key secara manual di aplikasi. Buka **App settin
 ```toml
 [providers.groq]
 api_key = "ISI_GROQ_API_KEY"
-chat_model = "llama-3.3-70b-versatile"
+chat_model = "openai/gpt-oss-120b"
 
 [providers.gemini]
 api_key = "ISI_GEMINI_API_KEY"
@@ -73,7 +73,7 @@ api_key = "ISI_NVIDIA_API_KEY"
 
 [routes.chat]
 provider = "groq"
-model = "llama-3.3-70b-versatile"
+model = "openai/gpt-oss-120b"
 
 [routes.general]
 provider = "gemini"
@@ -92,7 +92,7 @@ provider = "gemini"
 model = "gemini-2.0-flash"
 ```
 
-Setelah menyimpan Secrets, restart app. AOGI.Build akan memuat API key dan routing secara otomatis. Chat biasa sekarang menggunakan route `chat` dengan provider **Groq** dan model default `llama-3.3-70b-versatile`. Jika `GROQ_API_KEY` tersedia tetapi route `chat` belum diisi, aplikasi akan otomatis membuat route chat Groq. Format alternatif yang juga didukung adalah `GEMINI_API_KEY`, `NVIDIA_API_KEY`, atau `AOGI_GEMINI_API_KEY` sebagai key flat di Secrets.
+Setelah menyimpan Secrets, restart app. AOGI.Build akan memuat API key dan routing secara otomatis. Chat biasa sekarang menggunakan route `chat` dengan provider **Groq** dan model default `openai/gpt-oss-120b`, dengan fallback `openai/gpt-oss-20b`. Model lama `llama-3.3-70b-versatile` sudah dihentikan Groq untuk paket free/developer dan akan otomatis diganti ketika aplikasi memuat Secrets. Jika `GROQ_API_KEY` tersedia tetapi route `chat` belum diisi, aplikasi akan otomatis membuat route chat Groq. Format alternatif yang juga didukung adalah `GEMINI_API_KEY`, `NVIDIA_API_KEY`, atau `AOGI_GEMINI_API_KEY` sebagai key flat di Secrets.
 
 Contoh lengkap tersedia di `.streamlit/secrets.toml.example`. Jangan commit file `secrets.toml` ke GitHub.
 
