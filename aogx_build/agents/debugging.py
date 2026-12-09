@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from ..db import db
+from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
+from ..utils import extract_json, json_dumps
+from .base import AgentContext, BaseAgent
+
+
+class DebuggingAgent(BaseAgent):
+    role = "debugging"
+
+    def run(self, context: AgentContext) -> dict[str, Any]:
+        rows = db.fetch_all(
+            "SELECT * FROM bugs WHERE project_id = ? AND status = 'open' ORDER BY created_at DESC LIMIT 20",
+            (context.project_id,),
+        )
+        bugs = [dict(row) for row in rows]
+        if not bugs:
+            context.event("debugging_skipped", "Tidak ada bug terbuka untuk dianalisis.")
+            return {"status": "no_bugs", "patches": []}
+        context.event("debugging_started", f"Debugging Agent menganalisis {len(bugs)} masalah terbuka.")
+        candidate_files = self._candidate_files(context, bugs)
+        patches: dict[str, str] = {}
+        diagnosis = ""
+        if context.providers.has_route("coding") and candidate_files:
+            try:
+                response = context.providers.complete(
+                    "coding",
+                    [
+                        {"role": "system", "content": "You are a debugging engineer. Diagnose the root cause and return ONLY JSON: {\"diagnosis\": \"...\", \"patches\": [{\"path\": \"relative/path\", \"content\": \"complete corrected file\"}]}. Preserve working functionality. Include or update a regression test when possible. Never include secrets."},
+                        {"role": "user", "content": f"Bugs:\n{json_dumps(bugs)}\n\nCandidate files:\n{json_dumps(self._read_files(context.workdir, candidate_files))}\n\nSpecification:\n{json_dumps(context.specification)}"},
+                    ],
+                    project_id=context.project_id,
+                    task_id=context.task_id,
+                    max_tokens=12000,
+                    temperature=0.1,
+                )
+                payload = extract_json(response.text)
+                if not isinstance(payload, dict):
+                    raise TypeError("Debug output must be an object")
+                diagnosis = str(payload.get("diagnosis") or "")[:4000]
+                for patch in payload.get("patches", []):
+                    if isinstance(patch, dict) and isinstance(patch.get("path"), str) and isinstance(patch.get("content"), str):
+                        path = self._safe_path(context.workdir, patch["path"])
+                        if path.stat().st_size > 500000 if path.exists() else False:
+                            raise ValueError("Patch file too large")
+                        patches[patch["path"]] = patch["content"]
+                context.event("debug_patch_generated", f"Model menghasilkan {len(patches)} patch perbaikan.", data={"provider": response.provider, "model": response.model})
+            except BudgetExceeded:
+                raise
+            except (ProviderError, NoProviderConfigured, ValueError, TypeError) as exc:
+                context.event("debug_ai_unavailable", f"Patch AI tidak tersedia; beralih ke perbaikan deterministik terbatas. Alasan: {exc}", level="warning")
+        if not patches:
+            patches = self._deterministic_fixes(context, candidate_files)
+            diagnosis = diagnosis or "Applied safe deterministic fixes for recognized failure patterns."
+        for relative, content in patches.items():
+            path = self._safe_path(context.workdir, relative)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        if not patches:
+            context.event("debugging_unresolved", "Penyebab tidak dapat diperbaiki secara aman tanpa patch yang tervalidasi.", level="error", data={"bug_count": len(bugs)})
+            return {"status": "unresolved", "patches": [], "diagnosis": diagnosis, "bugs": [bug["id"] for bug in bugs]}
+        context.event("debugging_patched", f"{len(patches)} file diperbaiki. Menunggu regression test.", data={"files": sorted(patches), "diagnosis": diagnosis})
+        return {"status": "repaired", "patches": sorted(patches), "diagnosis": diagnosis, "bugs": [bug["id"] for bug in bugs]}
+
+    @staticmethod
+    def _candidate_files(context: AgentContext, bugs: list[dict[str, Any]]) -> list[str]:
+        files: list[str] = []
+        for bug in bugs:
+            if bug.get("file_path"):
+                files.append(bug["file_path"])
+            files.extend(re.findall(r"File \"([^\"]+\.(?:py|js|jsx|ts|tsx|html|css))\"", bug.get("description") or ""))
+            files.extend(re.findall(r"([A-Za-z0-9_./-]+\.(?:py|js|jsx|ts|tsx)):\d+", bug.get("description") or ""))
+        return list(dict.fromkeys(files))[:8]
+
+    @staticmethod
+    def _read_files(root: Path, files: list[str]) -> dict[str, str]:
+        result = {}
+        for relative in files:
+            try:
+                path = DebuggingAgent._safe_path(root, relative)
+                if path.is_file() and path.stat().st_size < 200000:
+                    result[relative] = path.read_text(encoding="utf-8")
+            except (ValueError, OSError, UnicodeDecodeError):
+                continue
+        return result
+
+    @staticmethod
+    def _safe_path(root: Path, relative: str) -> Path:
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root.resolve()):
+            raise ValueError("Patch path escapes workspace")
+        return path
+
+    @staticmethod
+    def _deterministic_fixes(context: AgentContext, candidates: list[str]) -> dict[str, str]:
+        patches: dict[str, str] = {}
+        for relative in candidates:
+            try:
+                path = DebuggingAgent._safe_path(context.workdir, relative)
+                if not path.is_file():
+                    continue
+                content = path.read_text(encoding="utf-8")
+            except (ValueError, OSError, UnicodeDecodeError):
+                continue
+            fixed = content.replace("ThreadINGHTTPServer", "ThreadingHTTPServer")
+            if fixed != content:
+                patches[relative] = fixed
+        return patches
