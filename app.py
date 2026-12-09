@@ -17,6 +17,7 @@ from aogx_build.api.routes import (
     project_tasks,
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
+from aogx_build.live_log import current_activity, load_css as load_live_log_css, loader_html, render_log_html
 from aogx_build.schemas import ProjectCreate
 from aogx_build.sidebar import render_sidebar
 from aogx_build.streamlit_config import apply_streamlit_secrets
@@ -50,7 +51,7 @@ RUNNING_STATUSES = {"running", "paused", "cancelling", "stopping"}
 
 ROOT = Path(__file__).resolve().parent
 composer = components.declare_component("aogx_composer", path=str(ROOT / "aogx_build" / "composer"))
-st.markdown(f"<style>{(ROOT / 'aogx_build' / 'composer' / 'style.css').read_text()}</style>", unsafe_allow_html=True)
+st.markdown(f"<style>{(ROOT / 'aogx_build' / 'composer' / 'style.css').read_text()}{load_live_log_css()}</style>", unsafe_allow_html=True)
 
 
 def status_label(value: str | None) -> str:
@@ -120,6 +121,9 @@ def render_messages() -> None:
         with st.chat_message(message["role"]):
             if message.get("content"):
                 st.markdown(message["content"])
+            if message.get("log_html"):
+                with st.expander("Log build", expanded=False):
+                    st.markdown(message["log_html"], unsafe_allow_html=True)
             for attachment in message.get("attachments", []):
                 if attachment.get("image"):
                     st.image(attachment["data"], caption=attachment["name"], width=240)
@@ -127,8 +131,8 @@ def render_messages() -> None:
                     st.caption("📎 " + attachment["name"])
 
 
-def append_message(role: str, content: str) -> None:
-    st.session_state["aogi_messages"].append({"role": role, "content": content})
+def append_message(role: str, content: str, **extra: Any) -> None:
+    st.session_state["aogi_messages"].append({"role": role, "content": content, **extra})
 
 
 def project_status_text(project_id: str) -> str:
@@ -148,7 +152,7 @@ def project_status_text(project_id: str) -> str:
     return "\n".join(lines)
 
 
-@st.fragment(run_every=3)
+@st.fragment(run_every=2)
 def render_live_status(project_id: str) -> None:
     try:
         project = get_project(project_id)
@@ -166,9 +170,10 @@ def render_live_status(project_id: str) -> None:
             f"{status_label(project['status'])} · {status_label(project['phase'])} · "
             f"{completed}/{len(tasks)} task selesai"
         )
-        running_task = next((task for task in tasks if task.get("status") == "running"), None)
-        if running_task:
-            st.write(f"{str(running_task.get('name') or '').replace('_', ' ').title()}...")
+        if project["status"] in RUNNING_STATUSES:
+            verb, detail = current_activity(tasks)
+            st.markdown(loader_html(verb, detail), unsafe_allow_html=True)
+        st.markdown(render_log_html(project_id), unsafe_allow_html=True)
         if project["status"] in RUNNING_STATUSES and (notices := environment_notices()):
             st.caption(" ".join(notices))
         if project.get("error"):
@@ -182,14 +187,16 @@ def render_live_status(project_id: str) -> None:
 
 def handle_chat_prompt(text: str) -> None:
     with st.chat_message("assistant"):
-        with st.spinner("AOGI.Build sedang mengetik..."):
-            try:
-                reply = generate_chat_reply([
-                    {**item, "content": item.get("context", item["content"])}
-                    for item in st.session_state["aogi_messages"]
-                ])
-            except Exception as exc:  # noqa: BLE001 - chat must remain usable on provider failures
-                reply = f"Maaf, saya gagal menghasilkan jawaban: {exc}"
+        placeholder = st.empty()
+        placeholder.markdown(loader_html("Thinking"), unsafe_allow_html=True)
+        try:
+            reply = generate_chat_reply([
+                {**item, "content": item.get("context", item["content"])}
+                for item in st.session_state["aogi_messages"]
+            ])
+        except Exception as exc:  # noqa: BLE001 - chat must remain usable on provider failures
+            reply = f"Maaf, saya gagal menghasilkan jawaban: {exc}"
+        placeholder.empty()
         if any(not item.get("text") for item in st.session_state["aogi_messages"][-1].get("attachments", [])):
             reply += "\n\nCatatan: gambar dan file nonteks belum dapat dianalisis oleh backend."
         if any(item.get("truncated") for item in st.session_state["aogi_messages"][-1].get("attachments", [])):
@@ -345,7 +352,7 @@ def main() -> None:
         if project["status"] in RUNNING_STATUSES:
             render_live_status(project_id)
         elif project_id in tracked and project_id not in notified:
-            append_message("assistant", project_status_text(project_id))
+            append_message("assistant", project_status_text(project_id), log_html=render_log_html(project_id))
             notified.add(project_id)
             st.session_state["aogi_notified_projects"] = notified
             st.rerun()
