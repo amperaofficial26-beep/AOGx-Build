@@ -11,6 +11,7 @@ from aogx_build.api.routes import (
     list_projects,
     project_tasks,
 )
+from aogx_build.chat import generate_chat_reply, is_build_request
 from aogx_build.schemas import ProjectCreate
 from aogx_build.streamlit_config import apply_streamlit_secrets
 
@@ -91,9 +92,9 @@ def initial_message() -> str:
     current = health()
     sandbox = current.get("sandbox") or {}
     lines = [
-        "Halo! Saya **AOGI.Build**. Jelaskan aplikasi yang ingin kamu buat, lalu saya akan menyusun spesifikasi, kode, pengujian, dan laporan rilis.",
+        "Halo! Saya **AOGI.Build**. Kita bisa ngobrol biasa seperti asisten AI, atau kamu bisa meminta saya membuat aplikasi.",
         "",
-        "Target default adalah **Static Web**. Kamu juga bisa memakai prefix `/streamlit`, `/flask`, `/fastapi`, `/react`, atau `/nextjs`.",
+        "Untuk build, cukup tulis instruksi seperti `buatkan dashboard keuangan`. Target default adalah **Static Web**; kamu juga bisa memakai prefix `/streamlit`, `/flask`, `/fastapi`, `/react`, atau `/nextjs`.",
         "",
         "Perintah lain: `/help` dan `/status`.",
     ]
@@ -172,6 +173,18 @@ def render_live_status(project_id: str) -> None:
                 st.warning(f"Run berakhir dengan status: {status_label(project['status'])}.")
 
 
+def handle_chat_prompt(text: str) -> None:
+    with st.chat_message("assistant"):
+        with st.spinner("AOGI.Build sedang mengetik..."):
+            try:
+                reply = generate_chat_reply(st.session_state["aogi_messages"])
+            except Exception as exc:  # noqa: BLE001 - chat must remain usable on provider failures
+                reply = f"Maaf, saya gagal menghasilkan jawaban: {exc}"
+        st.markdown(reply)
+    append_message("assistant", reply)
+    st.rerun()
+
+
 def handle_prompt(prompt: str) -> None:
     text = prompt.strip()
     if not text:
@@ -182,7 +195,7 @@ def handle_prompt(prompt: str) -> None:
     if command in {"/help", "help"}:
         append_message(
             "assistant",
-            "Ketik instruksi aplikasi secara langsung.\n\n"
+            "Kamu bisa mengobrol biasa. Jika ingin membuat aplikasi, tulis instruksi build secara langsung.\n\n"
             "Prefix target yang tersedia:\n"
             "- `/web` — Static Web\n"
             "- `/streamlit` — Streamlit\n"
@@ -201,6 +214,10 @@ def handle_prompt(prompt: str) -> None:
             project_status_text(project_id) if project_id else "Belum ada proyek aktif.",
         )
         st.rerun()
+
+    if not is_build_request(text):
+        handle_chat_prompt(text)
+        return
 
     target, instruction = parse_prompt(text)
     if len(instruction) < 10:
@@ -222,6 +239,7 @@ def handle_prompt(prompt: str) -> None:
         return
 
     st.session_state["aogi_active_project_id"] = project["id"]
+    st.session_state.setdefault("aogi_tracked_projects", set()).add(project["id"])
     append_message(
         "assistant",
         f"Baik, saya mulai membuat **{project['name']}**.\n\n"
@@ -239,9 +257,18 @@ def main() -> None:
 
     project_id = st.session_state.get("aogi_active_project_id")
     if project_id:
-        render_live_status(project_id)
+        project = get_project(project_id)
+        tracked = st.session_state.get("aogi_tracked_projects", set())
+        notified = st.session_state.get("aogi_notified_projects", set())
+        if project["status"] in RUNNING_STATUSES:
+            render_live_status(project_id)
+        elif project_id in tracked and project_id not in notified:
+            append_message("assistant", project_status_text(project_id))
+            notified.add(project_id)
+            st.session_state["aogi_notified_projects"] = notified
+            st.rerun()
 
-    prompt = st.chat_input("Tulis instruksi aplikasi yang ingin dibuat...")
+    prompt = st.chat_input("Ngobrol atau minta saya membuat aplikasi...")
     if prompt:
         handle_prompt(prompt)
 
