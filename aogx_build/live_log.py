@@ -83,7 +83,7 @@ def loader_html(verb: str = "Thinking", detail: str = "") -> str:
     extra = f'<span class="aogi-detail">{escape(detail)}</span>' if detail else ""
     return (
         '<div class="aogi-loader" role="status" aria-live="polite">'
-        f'<img class="aogi-spin" src="{_logo_data_uri()}" alt="">'
+        f'<span class="aogi-logo-wrap"><img class="aogi-spin" src="{_logo_data_uri()}" alt=""></span>'
         f'<span class="aogi-glow">{escape(verb)}<span class="aogi-dots">{dots}</span></span>'
         f"{extra}</div>"
     )
