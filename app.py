@@ -43,19 +43,183 @@ RUNNING_STATUSES = {"running", "paused", "cancelling", "stopping"}
 st.markdown(
     """
     <style>
-        [data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stToolbar"] {
-            display: none;
+        :root {
+            color-scheme: dark;
+            --aogi-bg: #0a0910;
+            --aogi-panel: #14121d;
+            --aogi-text: #f5f2ff;
+            --aogi-muted: #a39bb5;
+            --aogi-purple: #a855f7;
+            --aogi-pink: #ec4899;
+            --aogi-cyan: #22d3ee;
+        }
+        html, body, [data-testid="stApp"] {
+            background: var(--aogi-bg) !important;
+            color: var(--aogi-text) !important;
+        }
+        [data-testid="stApp"] {
+            background-image:
+                radial-gradient(circle at 18% 0%, rgba(124, 58, 237, 0.16), transparent 34%),
+                radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.08), transparent 30%),
+                radial-gradient(circle at 50% 100%, rgba(236, 72, 153, 0.08), transparent 38%) !important;
+        }
+        [data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stToolbar"], [data-testid="stFooter"] {
+            display: none !important;
         }
         .block-container {
-            max-width: 860px;
-            padding-top: 24px;
-            padding-bottom: 120px;
+            max-width: 880px;
+            padding-top: 48px;
+            padding-bottom: 150px;
+        }
+        .aogi-hero {
+            min-height: 52vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 32px 16px 80px;
+        }
+        .aogi-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: #c4b5fd;
+            font-size: 0.82rem;
+            font-weight: 700;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            margin-bottom: 18px;
+        }
+        .aogi-brand-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            background: linear-gradient(135deg, var(--aogi-purple), var(--aogi-pink));
+            box-shadow: 0 0 18px rgba(168, 85, 247, 0.8);
+            transform: rotate(45deg);
+        }
+        .aogi-hero h1 {
+            margin: 0 0 10px;
+            font-size: clamp(2rem, 5vw, 3.25rem);
+            line-height: 1.08;
+            font-weight: 650;
+            letter-spacing: -0.045em;
+            color: #faf7ff;
+        }
+        .aogi-hero p {
+            margin: 0;
+            color: var(--aogi-muted);
+            font-size: clamp(0.98rem, 2vw, 1.12rem);
+        }
+        .aogi-hero-hint {
+            margin-top: 26px;
+            color: #7f7692;
+            font-size: 0.82rem;
         }
         [data-testid="stChatMessage"] {
-            border: 1px solid rgba(128, 128, 128, 0.18);
-            border-radius: 16px;
-            padding: 14px 16px;
-            margin-bottom: 12px;
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 0 30px 0 !important;
+            gap: 12px;
+            width: 100%;
+        }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
+            align-items: flex-start;
+        }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"] {
+            background: transparent !important;
+            border: 0 !important;
+            padding: 2px 0 0 0 !important;
+            color: #e9e3f5 !important;
+            line-height: 1.65;
+        }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+            justify-content: flex-end;
+            padding-left: 18% !important;
+        }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageAvatarUser"] {
+            display: none !important;
+        }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+            max-width: 82%;
+            background: linear-gradient(135deg, rgba(124, 58, 237, 0.34), rgba(236, 72, 153, 0.20)) !important;
+            border: 1px solid rgba(196, 181, 253, 0.28) !important;
+            border-radius: 18px 18px 5px 18px !important;
+            padding: 12px 16px !important;
+            color: #faf7ff !important;
+            box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255,255,255,0.05);
+        }
+        [data-testid="stChatMessage"] p,
+        [data-testid="stChatMessage"] li {
+            color: inherit !important;
+        }
+        [data-testid="stChatMessage"] code {
+            background: rgba(255, 255, 255, 0.07) !important;
+            color: #ddd6fe !important;
+        }
+        [data-testid="stChatInput"] {
+            background:
+                linear-gradient(var(--aogi-panel), var(--aogi-panel)) padding-box,
+                linear-gradient(100deg, #7c3aed, #c026d3, #ec4899, #22d3ee, #7c3aed) border-box !important;
+            background-size: 100% 100%, 300% 100% !important;
+            border: 1.5px solid transparent !important;
+            border-radius: 20px !important;
+            box-shadow:
+                0 0 0 1px rgba(168, 85, 247, 0.08),
+                0 0 24px rgba(139, 92, 246, 0.24),
+                0 18px 60px rgba(0, 0, 0, 0.42) !important;
+            animation: aogi-input-glow 7s linear infinite;
+            padding: 10px 12px !important;
+        }
+        [data-testid="stChatInput"]:focus-within {
+            box-shadow:
+                0 0 0 1px rgba(196, 181, 253, 0.18),
+                0 0 34px rgba(168, 85, 247, 0.42),
+                0 18px 60px rgba(0, 0, 0, 0.48) !important;
+        }
+        [data-testid="stChatInputTextArea"] {
+            color: #f8f5ff !important;
+            caret-color: #c4b5fd !important;
+        }
+        [data-testid="stChatInputTextArea"]::placeholder {
+            color: #8f859f !important;
+        }
+        [data-testid="stChatInputSubmitButton"] {
+            background: #f4f0ff !important;
+            color: #17121f !important;
+            border-radius: 50% !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            box-shadow: 0 6px 20px rgba(196, 181, 253, 0.22) !important;
+        }
+        [data-testid="stChatInputSubmitButton"]:disabled {
+            background: #302a3d !important;
+            color: #8d829e !important;
+            box-shadow: none !important;
+        }
+        [data-testid="stChatInput"] button {
+            color: #b9aecb !important;
+        }
+        @keyframes aogi-input-glow {
+            0% { background-position: 0% 50%, 0% 50%; }
+            100% { background-position: 0% 50%, 300% 50%; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            [data-testid="stChatInput"] { animation: none; }
+        }
+        @media (max-width: 640px) {
+            .block-container { padding-top: 24px; padding-bottom: 130px; }
+            .aogi-hero { min-height: 46vh; padding-bottom: 50px; }
+            [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+                padding-left: 6% !important;
+            }
+            [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+                max-width: 92%;
+            }
         }
     </style>
     """,
@@ -88,21 +252,24 @@ def parse_prompt(prompt: str) -> tuple[str, str]:
     return "static-web", text
 
 
-def initial_message() -> str:
+def render_hero() -> None:
     current = health()
     sandbox = current.get("sandbox") or {}
-    lines = [
-        "Halo! Saya **AOGI.Build**. Kita bisa ngobrol biasa seperti asisten AI, atau kamu bisa meminta saya membuat aplikasi.",
-        "",
-        "Untuk build, cukup tulis instruksi seperti `buatkan dashboard keuangan`. Target default adalah **Static Web**; kamu juga bisa memakai prefix `/streamlit`, `/flask`, `/fastapi`, `/react`, atau `/nextjs`.",
-        "",
-        "Perintah lain: `/help` dan `/status`.",
-    ]
+    st.markdown(
+        """
+        <div class="aogi-hero">
+            <div class="aogi-brand"><span class="aogi-brand-dot"></span>AOGI.Build</div>
+            <h1>Halo</h1>
+            <p>Mau ngobrol atau membuat aplikasi?</p>
+            <div class="aogi-hero-hint">Coba tulis “buatkan dashboard keuangan”</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     if not current.get("providers_configured"):
-        lines.extend(["", "Belum ada provider AI yang aktif, jadi saya akan memakai **mode deterministic**."])
+        st.caption("Mode deterministic aktif karena belum ada provider AI yang dikonfigurasi.")
     if not sandbox.get("full_isolation"):
-        lines.extend(["", "Catatan: sandbox tidak berjalan dengan isolasi penuh. Eksekusi kode generated bisa terbatas."])
-    return "\n".join(lines)
+        st.caption("Sandbox tidak berjalan dengan isolasi penuh; eksekusi kode generated bisa terbatas.")
 
 
 def ensure_session() -> None:
@@ -112,8 +279,6 @@ def ensure_session() -> None:
         projects = list_projects()
         active = next((item for item in projects if item["status"] in RUNNING_STATUSES), None)
         st.session_state["aogi_active_project_id"] = active["id"] if active else (projects[0]["id"] if projects else None)
-    if not st.session_state["aogi_messages"]:
-        st.session_state["aogi_messages"].append({"role": "assistant", "content": initial_message()})
 
 
 def render_messages() -> None:
@@ -253,7 +418,10 @@ def handle_prompt(prompt: str) -> None:
 def main() -> None:
     load_streamlit_secrets()
     ensure_session()
-    render_messages()
+    if st.session_state["aogi_messages"]:
+        render_messages()
+    else:
+        render_hero()
 
     project_id = st.session_state.get("aogi_active_project_id")
     if project_id:
@@ -268,7 +436,7 @@ def main() -> None:
             st.session_state["aogi_notified_projects"] = notified
             st.rerun()
 
-    prompt = st.chat_input("Ngobrol atau minta saya membuat aplikasi...")
+    prompt = st.chat_input("Tanya apa saja, atau minta saya membuat aplikasi...")
     if prompt:
         handle_prompt(prompt)
 
