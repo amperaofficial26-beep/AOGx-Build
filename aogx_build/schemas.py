@@ -39,7 +39,7 @@ class RouteUpdate(BaseModel):
     @field_validator("routes")
     @classmethod
     def validate_routes(cls, value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-        allowed = {"general", "reasoning", "coding", "vision", "review", "rerank"}
+        allowed = {"general", "reasoning", "coding", "vision", "review", "rerank", "chat"}
         for capability, route in value.items():
             if capability not in allowed:
                 raise ValueError(f"Unsupported capability: {capability}")
