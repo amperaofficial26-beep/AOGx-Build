@@ -139,7 +139,7 @@ def generate_chat_reply(messages: list[dict[str, Any]]) -> str:
         response: ChatResponse = provider_manager.complete(
             "chat",
             [{"role": "system", "content": SYSTEM_PROMPT}, *history],
-            max_tokens=1500,
+            max_tokens=3000,
             temperature=0.7,
         )
         return response.text.strip() or _deterministic_reply(history[-1]["content"])
