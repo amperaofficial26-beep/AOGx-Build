@@ -35,6 +35,32 @@ python -m uvicorn aogx_build.main:app --host 0.0.0.0 --port 8000
 
 Buka `http://localhost:8000`.
 
+## Deploy dengan Streamlit
+
+Repository ini menyediakan `app.py` di root sebagai **Streamlit console untuk AOGI.Build**. File tersebut menjalankan modul AOGI.Build langsung di dalam proses Streamlit, sehingga tidak perlu menyiapkan URL API terpisah.
+
+Jalankan secara lokal:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Untuk Streamlit Community Cloud:
+
+1. Push branch yang berisi implementasi ini ke GitHub.
+2. Buka [share.streamlit.io](https://share.streamlit.io), lalu pilih **Create app** / **Deploy a public app**.
+3. Pilih repository dan branch yang sesuai.
+4. Isi **Main file path** dengan `app.py`.
+5. Pilih Python 3.11 atau 3.12, lalu klik **Deploy**.
+
+Batasan Streamlit Community Cloud:
+
+- Filesystem bersifat sementara, sehingga database dan workspace dapat hilang saat app restart.
+- Fitur yang menjalankan kode generated membutuhkan sandbox seperti Docker/bubblewrap. Hosting Streamlit sederhana mungkin hanya dapat menjalankan UI tanpa isolasi penuh.
+- Jangan expose aplikasi publik tanpa autentikasi karena API key provider disimpan di backend.
+- Untuk penggunaan produksi, deploy FastAPI sebagai web service dengan persistent disk dan sandbox penuh.
+
 ### Konfigurasi provider
 
 1. Buka **Providers**.

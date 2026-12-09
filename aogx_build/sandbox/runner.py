@@ -22,7 +22,7 @@ from ..config import settings
 from ..security import clean_env
 from ..utils import new_id, now_iso, truncate
 
-IGNORED_DIRS = {".git", "node_modules", ".venv", "venv", ".aogi_deps", "__pycache__", ".next", "dist", "data"}
+IGNORED_DIRS = {".git", "node_modules", ".venv", "venv", ".aogi_deps", "__pycache__", ".next", "dist", "data", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 
 
 @dataclass
