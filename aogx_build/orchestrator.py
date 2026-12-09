@@ -280,7 +280,8 @@ class Orchestrator:
         project = dict(db.fetch_one("SELECT * FROM projects WHERE id = ?", (project_id,)))
         emit = event_bus.emitter(project_id, task_id=task_id, run_id=task["run_id"])
         last_error = None
-        for attempt in range(1, int(task["max_attempts"]) + 1):
+        first_attempt = int(task.get("attempts") or 0) + 1
+        for attempt in range(first_attempt, int(task["max_attempts"]) + 1):
             self._check_control(project_id)
             workdir = sandbox_manager.create_worktree(project_id, task["run_id"], task_id)
             before = self._snapshot(workdir)

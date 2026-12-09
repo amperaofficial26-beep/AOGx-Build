@@ -154,7 +154,7 @@ class TestingEngineerAgent(BaseAgent):
             "riwayat": ["history", "transaction", "riwayat"],
             "statistik": ["chart", "stat", "grafik"],
             "penyimpanan": ["localstorage", "sqlite", "storage", "database"],
-            "responsif": ["@media", "responsive"],
+            "responsif": ["@media", "responsive", "st.columns", "layout='wide'"],
             "autentikasi": ["login", "auth", "password"],
         }
         records = []
