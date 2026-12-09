@@ -1,0 +1,118 @@
+# AOGI.Build
+
+**Autonomous AI Software Engineering Platform**
+
+AOGI.Build mengubah instruksi pengguna menjadi proyek perangkat lunak yang direncanakan, dikembangkan, dijalankan, diuji, diperbaiki, dan dievaluasi melalui quality gate. Dashboard menampilkan event backend nyata; tidak ada progress bar atau agent simulasi.
+
+> Status repositori ini: **MVP terintegrasi**. Provider AI dan Tavily memerlukan API key pengguna. Tanpa key, sistem tetap dapat menjalankan alur deterministik yang jujur dan diberi label `deterministic`; riset eksternal dilewati dan tidak ada sumber yang dikarang.
+
+## Kemampuan yang tersedia
+
+- FastAPI backend + dashboard web modern.
+- SQLite persistent project memory: spesifikasi, task, event, riset, test, bug, usage provider, file history, checkpoint, dan artefak.
+- Task graph dengan dependency, retry, iteration budget, token/monetary budget, pause/resume/cancel/stop/retry.
+- Agent: Project Manager, Researcher, Architect, Developer, Integration, Code Reviewer, Testing Engineer, Debugging, Release Manager.
+- Dua Developer task paralel dengan worktree terisolasi dan penggabungan file tanpa konflik.
+- Provider adapter untuk Groq, OpenRouter, xKiro, Google Gemini, NVIDIA NIM, dan Cohere.
+- Tavily Search, Extract, Crawl, dan Research.
+- API key disimpan terenkripsi dengan Fernet; browser hanya menerima status dan key hint.
+- Routing model per kapabilitas dan fallback berantai.
+- Target adapter: Static Web, Streamlit + GitHub, React/Vite, Next.js, Flask, FastAPI.
+- Eksekusi command dengan timeout, resource limit, environment bersih, process-group cleanup, dan pilihan backend Docker/bubblewrap.
+- Testing nyata: unit/integration test yang dihasilkan, build verification, smoke test server, pemeriksaan fitur statis, UI/responsive static inspection, security review, dan regression loop.
+- Quality gate berbasis bukti dan laporan rilis yang transparan.
+- Download source ZIP dan preview aplikasi hasil generate.
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+python -m uvicorn aogx_build.main:app --host 0.0.0.0 --port 8000
+```
+
+Buka `http://localhost:8000`.
+
+### Konfigurasi provider
+
+1. Buka **Providers**.
+2. Masukkan API key pada provider yang tersedia.
+3. Klik **Test koneksi**, lalu **Muat model**.
+4. Pada **Capability routing**, pilih provider dan model resmi untuk `reasoning`, `coding`, `review`, dan kapabilitas lain.
+5. Tambahkan fallback bila diinginkan.
+
+API key tidak dikirim kembali ke browser. Jangan commit `.env`, database, atau file key enkripsi.
+
+### Sandbox
+
+Backend dipilih otomatis dengan prioritas:
+
+1. Docker
+2. bubblewrap
+3. Linux rootless namespaces (`unshare`) bila tersedia
+4. `restricted-local` hanya untuk pengembangan dan hanya jika opt-in
+
+Backend `linux-namespaces` menyediakan chroot minimal, `/usr` read-only, workspace read-write, PID namespace, network namespace untuk test/build, pencegahan eskalasi capability, dan relay HTTP loopback untuk smoke test. Backend ini tetap memerlukan cgroup dan quota disk tingkat host untuk penggunaan produksi.
+
+`restricted-local` membatasi CPU/RAM/file descriptor/waktu dan membersihkan environment, tetapi **bukan security boundary** untuk kode tidak tepercaya. Default `AOGI_ALLOW_LOCAL_SANDBOX=0`; bila tidak ada backend isolasi, AOGI menolak menjalankan kode generated.
+
+## Alur autonomous run
+
+1. Project Manager membuat spesifikasi dan acceptance criteria.
+2. Researcher memakai Tavily bila dikonfigurasi.
+3. Architect menyusun arsitektur berdasarkan target adapter.
+4. Developer menghasilkan aplikasi dan dokumentasi secara paralel.
+5. Integration menggabungkan file dari worktree.
+6. Code Reviewer memeriksa statis dan, bila tersedia, menggunakan model berbeda dari penulis.
+7. Testing Engineer memasang dependensi, menjalankan test/build, dan menyalakan aplikasi untuk smoke test.
+8. Debugging menerapkan patch terarah bila ada kegagalan.
+9. Regression testing dan review diulang sesuai iteration budget.
+10. Release Manager mengevaluasi quality gate dan membuat README, deployment guide, test report, bug report, serta release report.
+
+Proses berhenti dengan status `needs_attention`, `budget_exceeded`, `failed`, `cancelled`, atau `stopped` bila quality gate belum terpenuhi. AOGI tidak mengklaim aplikasi sempurna atau bebas bug.
+
+## API utama
+
+- `GET /api/health`
+- `GET/POST /api/projects`
+- `POST /api/projects/{id}/{start,pause,resume,cancel,stop,retry}`
+- `GET /api/projects/{id}/events/stream`
+- `GET /api/projects/{id}/{tasks,research,tests,bugs,files,release}`
+- `GET /api/projects/{id}/files/content?path=...`
+- `GET /api/projects/{id}/download`
+- `GET/PUT /api/providers`
+- `GET /api/providers/{provider}/models`
+- `PUT /api/providers/config/routes`
+- `GET /api/providers/usage`
+- `POST /api/tavily/{search,extract,crawl,research}`
+- `GET /api/projects/{project_id}/provider-usage`
+
+Dokumentasi interaktif: `/docs`.
+
+## Pengujian platform
+
+```bash
+pytest
+python -m compileall -q aogx_build
+node --check aogx_build/static/app.js
+```
+
+Test platform mencakup API, persistence, keamanan path, provider routing dengan mock transport, task generation, sandbox, dan satu alur end-to-end deterministik yang benar-benar menjalankan generated app.
+
+## Batasan yang diketahui
+
+- Belum ada autentikasi multi-user. Jangan expose langsung ke internet tanpa reverse proxy dan autentikasi.
+- Preview dan eksekusi generated app berjalan lokal pada host AOGI; Docker direkomendasikan untuk isolasi penuh.
+- Browser E2E visual belum tersedia di lingkungan tanpa browser. UI saat ini diverifikasi melalui static inspection dan test aplikasi; dashboard tidak menyembunyikan keterbatasan ini.
+- Model capability tidak diasumsikan seragam. Pengguna harus memilih model dari katalog resmi dan mengonfigurasi routing.
+- Push GitHub dan deployment tidak dilakukan tanpa persetujuan eksplisit.
+- Generator deterministik adalah fallback transparan, bukan klaim bahwa model AI telah digunakan.
+
+## Dokumentasi
+
+- [Arsitektur](docs/ARCHITECTURE.md)
+- [Keamanan & sandbox](docs/SECURITY.md)
+- [Provider & referensi API resmi](docs/PROVIDERS.md)
+- [Status implementasi](docs/IMPLEMENTATION_STATUS.md)

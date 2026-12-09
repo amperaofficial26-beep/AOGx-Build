@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>AOGI.Build — Autonomous Software Engineering</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="AOGI Build">
+        <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m10 20 6-11 6 11M12 16h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span><strong>AOGI<span>.Build</span></strong><small>Autonomous Engineering</small></span>
+      </a>
+      <button class="new-project" id="new-project"><span>＋</span> Proyek baru</button>
+      <div class="project-switcher">
+        <label for="project-select">Project workspace</label>
+        <select id="project-select"><option value="">Pilih proyek</option></select>
+      </div>
+      <nav class="main-nav" aria-label="Navigasi utama">
+        <button class="nav-item active" data-view="workspace"><span class="nav-icon">◈</span> Workspace</button>
+        <button class="nav-item" data-view="agents"><span class="nav-icon">◇</span> Agent Center</button>
+        <button class="nav-item" data-view="activity"><span class="nav-icon">⌁</span> Live Activity <i class="live-dot"></i></button>
+        <button class="nav-item" data-view="research"><span class="nav-icon">⌕</span> Research</button>
+        <button class="nav-item" data-view="code"><span class="nav-icon">〈/〉</span> Code</button>
+        <button class="nav-item" data-view="testing"><span class="nav-icon">✓</span> Testing</button>
+        <button class="nav-item" data-view="providers"><span class="nav-icon">⇄</span> Providers</button>
+        <button class="nav-item" data-view="release"><span class="nav-icon">↗</span> Release</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="system-status"><span class="status-dot"></span><div><strong>Sistem aktif</strong><small id="sandbox-label">Memeriksa sandbox…</small></div></div>
+        <div class="user-chip"><span class="avatar">A</span><div><strong>Local workspace</strong><small>Backend terenkripsi</small></div></div>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="breadcrumb"><button class="menu-toggle" id="menu-toggle" aria-label="Buka navigasi">☰</button><span>AOGI.Build</span><b>/</b><strong id="breadcrumb-view">Workspace</strong></div>
+        <div class="topbar-actions">
+          <span class="environment-badge">MVP · Local</span>
+          <button class="icon-button" id="refresh-button" aria-label="Muat ulang data" title="Muat ulang">↻</button>
+          <button class="icon-button" id="settings-button" aria-label="Pengaturan provider" title="Pengaturan provider">⚙</button>
+        </div>
+      </header>
+
+      <main id="main-content">
+        <section class="empty-workspace" id="empty-workspace">
+          <div class="empty-orb"><span>A</span></div>
+          <p class="eyebrow">Autonomous AI Software Engineering</p>
+          <h1>Dari instruksi menjadi<br/><span>aplikasi yang terverifikasi.</span></h1>
+          <p class="hero-copy">AOGI mengoordinasikan agent, riset, arsitektur, coding, eksekusi, testing, dan perbaikan dalam satu workspace yang dapat diaudit.</p>
+          <button class="button primary large" id="hero-new-project">Mulai proyek pertama <span>→</span></button>
+          <div class="hero-pipeline"><span>Spec</span><i>→</i><span>Research</span><i>→</i><span>Build</span><i>→</i><span>Test</span><i>→</i><span>Repair</span><i>→</i><span>Release</span></div>
+        </section>
+
+        <section id="workspace-view" class="view hidden">
+          <div class="page-heading">
+            <div><p class="eyebrow" id="project-target">Project workspace</p><h1 id="project-name">—</h1><p id="project-summary" class="muted">—</p></div>
+            <div class="heading-actions"><span class="status-pill" id="project-status">draft</span><button class="button secondary" id="download-project">Unduh source</button></div>
+          </div>
+          <div class="control-bar">
+            <div class="control-group"><button class="button primary" id="control-start">Start</button><button class="button secondary" id="control-pause">Pause</button><button class="button secondary" id="control-resume">Resume</button><button class="button ghost" id="control-retry">Retry</button></div>
+            <div class="control-group"><button class="button danger-ghost" id="control-cancel">Cancel</button><button class="button danger-ghost" id="control-stop">Stop</button></div>
+          </div>
+          <div class="metric-grid" id="project-metrics"></div>
+          <div class="dashboard-grid">
+            <article class="panel span-2"><div class="panel-heading"><div><p class="eyebrow">Execution</p><h2>Development pipeline</h2></div><span class="badge" id="phase-badge">intake</span></div><div id="pipeline" class="pipeline"></div></article>
+            <article class="panel"><div class="panel-heading"><div><p class="eyebrow">Quality</p><h2>Quality gate</h2></div></div><div id="quality-summary" class="quality-summary"></div></article>
+            <article class="panel"><div class="panel-heading"><div><p class="eyebrow">Specification</p><h2>Kebutuhan & acceptance</h2></div><span class="badge" id="feature-count">0 fitur</span></div><div id="specification" class="spec-list"></div></article>
+            <article class="panel span-2"><div class="panel-heading"><div><p class="eyebrow">Architecture</p><h2>Keputusan teknis</h2></div><span class="badge" id="framework-badge">—</span></div><div id="architecture" class="architecture-grid"></div></article>
+          </div>
+        </section>
+
+        <section id="agents-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Multi-agent coordination</p><h1>Agent Center</h1><p class="muted">Setiap kartu berasal dari task backend nyata, bukan animasi simulasi.</p></div></div><div id="agent-grid" class="agent-grid"></div></section>
+        <section id="activity-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Real-time system events</p><h1>Live Activity</h1><p class="muted">Event diterima langsung melalui Server-Sent Events dari backend.</p></div><span class="connection-badge" id="connection-badge"><i></i> Connecting</span></div><div class="panel activity-panel"><div id="activity-feed" class="activity-feed"></div></div></section>
+        <section id="research-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Grounded context</p><h1>Research Center</h1><p class="muted">Sumber, query, dan dokumen yang benar-benar digunakan proyek.</p></div></div><div id="research-content"></div></section>
+        <section id="code-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Traceable changes</p><h1>Code Workspace</h1><p class="muted">File, source, dan histori perubahan hasil integrasi agent.</p></div></div><div class="code-layout"><aside class="panel file-tree" id="file-tree"></aside><article class="panel code-panel"><div class="panel-heading"><div><p class="eyebrow">Source</p><h2 id="file-title">Pilih file</h2></div><button class="button secondary small" id="file-history">Histori</button></div><pre id="file-content" class="code-content">Pilih file dari struktur proyek.</pre><div id="file-history-content" class="file-history hidden"></div></article></div></section>
+        <section id="testing-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Evidence-based verification</p><h1>Testing Center</h1><p class="muted">Hasil command, exit code, error log, bug, dan regression.</p></div></div><div id="testing-metrics" class="metric-grid"></div><div class="dashboard-grid"><article class="panel span-2"><div class="panel-heading"><div><p class="eyebrow">Test runs</p><h2>Hasil pengujian nyata</h2></div></div><div id="test-list" class="test-list"></div></article><article class="panel"><div class="panel-heading"><div><p class="eyebrow">Debugging</p><h2>Bug registry</h2></div></div><div id="bug-list" class="bug-list"></div></article></div></section>
+        <section id="providers-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Multi-provider engine</p><h1>Provider Monitor</h1><p class="muted">API key disimpan terenkripsi di backend dan tidak pernah dikirim ke browser.</p></div><span class="badge" id="provider-count">0 configured</span></div><div id="provider-grid" class="provider-grid"></div><article class="panel route-panel"><div class="panel-heading"><div><p class="eyebrow">Capability routing</p><h2>Model per jenis pekerjaan</h2></div><button class="button primary" id="save-routes">Simpan routing</button></div><p class="muted route-help">Fallback hanya digunakan jika provider utama gagal. Model harus dipilih dari katalog resmi provider.</p><div id="route-table" class="route-table"></div></article><article class="panel"><div class="panel-heading"><div><p class="eyebrow">Observability</p><h2>Token, biaya & latensi</h2></div></div><div id="usage-content"></div></article></section>
+        <section id="release-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">Release readiness</p><h1>Release Center</h1><p class="muted">Status berdasarkan quality gate dan bukti pengujian, bukan penilaian subjektif.</p></div><span class="status-pill" id="release-status">—</span></div><div class="dashboard-grid"><article class="panel span-2"><div class="panel-heading"><div><p class="eyebrow">Acceptance</p><h2>Quality gate checklist</h2></div></div><div id="release-checks"></div></article><article class="panel"><div class="panel-heading"><div><p class="eyebrow">Delivery</p><h2>Artefak & akses</h2></div></div><div id="release-actions" class="release-actions"></div></article><article class="panel span-2"><div class="panel-heading"><div><p class="eyebrow">Transparency</p><h2>Keterbatasan & tindakan eksternal</h2></div></div><div id="release-notes"></div></article></div></section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="project-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-heading"><div><p class="eyebrow">New autonomous run</p><h2 id="modal-title">Berikan instruksi proyek</h2></div><button class="icon-button" id="close-modal" aria-label="Tutup">×</button></div>
+      <form id="project-form">
+        <label>Nama proyek <span class="optional">opsional</span><input name="name" maxlength="120" placeholder="Contoh: Tabunganku" /></label>
+        <label>Instruksi aplikasi<textarea name="instruction" rows="5" minlength="10" required placeholder="Buatkan aplikasi penyimpan saldo tabungan menggunakan Streamlit…"></textarea></label>
+        <div class="form-grid"><label>Target aplikasi<select name="target" id="target-select"></select></label><label>Framework <span class="optional">opsional</span><input name="framework" placeholder="Default menurut target" /></label></div>
+        <label>Kebutuhan tambahan <span class="optional">satu per baris</span><textarea name="requirements" rows="3" placeholder="Responsif mobile&#10;Ekspor data&#10;Bahasa Indonesia"></textarea></label>
+        <div class="form-grid three"><label>Maks. iterasi<input name="max_iterations" type="number" min="1" max="10" value="3" /></label><label>Token budget<input name="token_budget" type="number" min="1000" value="120000" /></label><label>Budget biaya (USD)<input name="monetary_budget" type="number" min="0" step="0.5" value="10" /></label></div>
+        <div class="modal-footer"><span class="muted">Proses berjalan di backend dan dapat dijeda kapan saja.</span><button class="button primary large" type="submit">Mulai autonomous build →</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="toast-stack" id="toast-stack"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
