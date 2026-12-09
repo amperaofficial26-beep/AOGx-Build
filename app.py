@@ -35,6 +35,7 @@ from aogx_build.api.routes import (
     update_routes,
 )
 from aogx_build.schemas import ProjectCreate, ProviderUpdate, RouteUpdate
+from aogx_build.streamlit_config import apply_streamlit_secrets
 
 st.set_page_config(
     page_title="AOGI.Build Console",
@@ -70,6 +71,18 @@ def command_label(command: Any) -> str:
     return str(command or "")
 
 
+def load_streamlit_secrets() -> dict[str, Any]:
+    if st.session_state.get("aogi_secrets_loaded"):
+        return st.session_state.get("aogi_secrets_summary") or {"providers": [], "routes": False, "errors": []}
+    try:
+        summary = apply_streamlit_secrets(st.secrets)
+    except Exception as exc:  # noqa: BLE001 - local runs may not have a secrets file
+        summary = {"providers": [], "routes": False, "errors": [f"Streamlit Secrets belum tersedia: {exc}"]}
+    st.session_state["aogi_secrets_summary"] = summary
+    st.session_state["aogi_secrets_loaded"] = True
+    return summary
+
+
 def render_system_status() -> str:
     current = health()
     sandbox = current.get("sandbox") or {}
@@ -79,6 +92,13 @@ def render_system_status() -> str:
         st.write(f"**Sandbox:** {sandbox.get('backend', 'unknown')}")
         st.write(f"**Provider aktif:** {current.get('providers_configured', 0)}")
         st.write(f"**Tavily:** {'aktif' if current.get('tavily_configured') else 'belum diatur'}")
+        secrets_summary = st.session_state.get("aogi_secrets_summary") or {}
+        secret_providers = secrets_summary.get("providers") or []
+        st.write(f"**API key dari Secrets:** {len(secret_providers)}")
+        if secrets_summary.get("routes"):
+            st.write("**Routing:** dimuat dari Secrets")
+        for error in secrets_summary.get("errors") or []:
+            st.warning(error)
         if not sandbox.get("full_isolation"):
             st.warning(
                 "Sandbox tidak berjalan dengan isolasi penuh. UI dapat digunakan, "
@@ -384,7 +404,42 @@ def render_provider_models(provider_id: str) -> None:
 
 def render_providers() -> None:
     st.header("Providers & routing")
-    st.caption("API key disimpan terenkripsi oleh backend AOGI.Build dan tidak ditampilkan kembali.")
+    st.caption("API key dapat dimuat otomatis dari Streamlit Secrets dan disimpan terenkripsi oleh backend.")
+    secrets_summary = st.session_state.get("aogi_secrets_summary") or {}
+    secret_providers = set(secrets_summary.get("providers") or [])
+    if secret_providers:
+        st.success("API key dari Secrets: " + ", ".join(sorted(secret_providers)))
+    else:
+        st.info("Belum ada API key dari Streamlit Secrets. Isi Secrets atau gunakan konfigurasi manual opsional di bawah.")
+
+    with st.expander("Contoh Streamlit Secrets", expanded=False):
+        st.code(
+            '''[providers.gemini]
+api_key = "ISI_GEMINI_API_KEY"
+
+[providers.nvidia]
+api_key = "ISI_NVIDIA_API_KEY"
+
+# Opsional: routing juga bisa disimpan di Secrets.
+[routes.reasoning]
+provider = "gemini"
+model = "gemini-2.0-flash"
+
+[routes.coding]
+provider = "gemini"
+model = "gemini-2.0-flash"
+
+[routes.review]
+provider = "gemini"
+model = "gemini-2.0-flash"
+
+[routes.general]
+provider = "gemini"
+model = "gemini-2.0-flash"''',
+            language="toml",
+        )
+        st.caption("Jangan commit file secrets.toml ke GitHub.")
+
     payload = list_providers()
     providers = payload.get("providers") or []
     routes = payload.get("routes") or {}
@@ -397,30 +452,37 @@ def render_providers() -> None:
                 st.write(f"Key hint: `{provider['key_hint']}`")
             if provider.get("capabilities"):
                 st.write("Capabilities: " + ", ".join(provider["capabilities"]))
-            api_key = st.text_input("API key", type="password", key=f"aogi_key_{provider_id}")
-            enabled = st.checkbox("Enabled", value=bool(provider.get("enabled", True)), key=f"aogi_enabled_{provider_id}")
-            columns = st.columns(3)
-            if columns[0].button("Simpan", key=f"aogi_save_{provider_id}", width="stretch"):
-                try:
-                    update_provider(
-                        provider_id,
-                        ProviderUpdate(api_key=api_key.strip() or None, enabled=enabled),
-                    )
-                    st.success("Provider disimpan.")
-                    st.rerun()
-                except Exception as exc:  # noqa: BLE001 - provider errors are shown inline
-                    st.error(f"Gagal menyimpan provider: {exc}")
-            if columns[1].button("Hapus key", key=f"aogi_clear_{provider_id}", width="stretch"):
-                try:
-                    update_provider(
-                        provider_id,
-                        ProviderUpdate(api_key=None, enabled=enabled, clear_key=True),
-                    )
-                    st.success("API key dihapus.")
-                    st.rerun()
-                except Exception as exc:  # noqa: BLE001 - provider errors are shown inline
-                    st.error(f"Gagal menghapus key: {exc}")
-            if columns[2].button("Test koneksi", key=f"aogi_test_{provider_id}", width="stretch"):
+
+            if provider_id in secret_providers:
+                st.success("API key dikelola melalui Streamlit Secrets. Tidak perlu input manual.")
+            else:
+                with st.expander("Konfigurasi manual (opsional)", expanded=False):
+                    api_key = st.text_input("API key", type="password", key=f"aogi_key_{provider_id}")
+                    enabled = st.checkbox("Enabled", value=bool(provider.get("enabled", True)), key=f"aogi_enabled_{provider_id}")
+                    columns = st.columns(2)
+                    if columns[0].button("Simpan", key=f"aogi_save_{provider_id}", width="stretch"):
+                        try:
+                            update_provider(
+                                provider_id,
+                                ProviderUpdate(api_key=api_key.strip() or None, enabled=enabled),
+                            )
+                            st.success("Provider disimpan.")
+                            st.rerun()
+                        except Exception as exc:  # noqa: BLE001 - provider errors are shown inline
+                            st.error(f"Gagal menyimpan provider: {exc}")
+                    if columns[1].button("Hapus key", key=f"aogi_clear_{provider_id}", width="stretch"):
+                        try:
+                            update_provider(
+                                provider_id,
+                                ProviderUpdate(api_key=None, enabled=enabled, clear_key=True),
+                            )
+                            st.success("API key dihapus.")
+                            st.rerun()
+                        except Exception as exc:  # noqa: BLE001 - provider errors are shown inline
+                            st.error(f"Gagal menghapus key: {exc}")
+
+            columns = st.columns(2)
+            if columns[0].button("Test koneksi", key=f"aogi_test_{provider_id}", width="stretch"):
                 try:
                     result = test_provider(provider_id)
                     if result.get("status") == "connected":
@@ -429,53 +491,59 @@ def render_providers() -> None:
                         st.error(result.get("error") or "Koneksi gagal.")
                 except Exception as exc:  # noqa: BLE001 - provider errors are shown inline
                     st.error(f"Test koneksi gagal: {exc}")
+            if columns[1].button("Refresh status", key=f"aogi_refresh_{provider_id}", width="stretch"):
+                st.rerun()
             if provider_id != "tavily":
                 render_provider_models(provider_id)
 
     st.divider()
     st.subheader("Capability routing")
-    chat_providers = [item for item in providers if item["id"] != "tavily"]
-    provider_ids = [item["id"] for item in chat_providers]
-    provider_names = {item["id"]: item["name"] for item in chat_providers}
-    next_routes: dict[str, dict[str, Any]] = {}
-    for capability in CAPABILITIES:
-        current = routes.get(capability) or {}
-        fallback = (current.get("fallbacks") or [{}])[0]
-        columns = st.columns(4)
-        provider_id = columns[0].selectbox(
-            "Provider",
-            options=[""] + provider_ids,
-            index=([""] + provider_ids).index(current.get("provider") or ""),
-            format_func=lambda value: provider_names.get(value, "Tidak dipilih"),
-            key=f"aogi_route_provider_{capability}",
-        )
-        model = columns[1].text_input("Model", value=current.get("model") or "", key=f"aogi_route_model_{capability}")
-        fallback_provider = columns[2].selectbox(
-            "Fallback provider",
-            options=[""] + provider_ids,
-            index=([""] + provider_ids).index(fallback.get("provider") or ""),
-            format_func=lambda value: provider_names.get(value, "Tidak dipilih"),
-            key=f"aogi_route_fallback_provider_{capability}",
-        )
-        fallback_model = columns[3].text_input(
-            "Fallback model",
-            value=fallback.get("model") or "",
-            key=f"aogi_route_fallback_model_{capability}",
-        )
-        st.caption(capability)
-        if model:
-            next_routes[capability] = {
-                "provider": provider_id,
-                "model": model.strip(),
-                "fallbacks": [{"provider": fallback_provider, "model": fallback_model.strip()}] if fallback_model else [],
-            }
-    if st.button("Simpan routing", type="primary"):
-        try:
-            update_routes(RouteUpdate(routes=next_routes))
-            st.success("Routing model disimpan.")
-            st.rerun()
-        except Exception as exc:  # noqa: BLE001 - route validation errors are shown inline
-            st.error(f"Gagal menyimpan routing: {exc}")
+    if secrets_summary.get("routes"):
+        st.info("Routing dimuat dari Streamlit Secrets. Ubah konfigurasi di Secrets lalu restart app.")
+        st.json(routes)
+    else:
+        chat_providers = [item for item in providers if item["id"] != "tavily"]
+        provider_ids = [item["id"] for item in chat_providers]
+        provider_names = {item["id"]: item["name"] for item in chat_providers}
+        next_routes: dict[str, dict[str, Any]] = {}
+        for capability in CAPABILITIES:
+            current = routes.get(capability) or {}
+            fallback = (current.get("fallbacks") or [{}])[0]
+            columns = st.columns(4)
+            provider_id = columns[0].selectbox(
+                "Provider",
+                options=[""] + provider_ids,
+                index=([""] + provider_ids).index(current.get("provider") or ""),
+                format_func=lambda value: provider_names.get(value, "Tidak dipilih"),
+                key=f"aogi_route_provider_{capability}",
+            )
+            model = columns[1].text_input("Model", value=current.get("model") or "", key=f"aogi_route_model_{capability}")
+            fallback_provider = columns[2].selectbox(
+                "Fallback provider",
+                options=[""] + provider_ids,
+                index=([""] + provider_ids).index(fallback.get("provider") or ""),
+                format_func=lambda value: provider_names.get(value, "Tidak dipilih"),
+                key=f"aogi_route_fallback_provider_{capability}",
+            )
+            fallback_model = columns[3].text_input(
+                "Fallback model",
+                value=fallback.get("model") or "",
+                key=f"aogi_route_fallback_model_{capability}",
+            )
+            st.caption(capability)
+            if model:
+                next_routes[capability] = {
+                    "provider": provider_id,
+                    "model": model.strip(),
+                    "fallbacks": [{"provider": fallback_provider, "model": fallback_model.strip()}] if fallback_model else [],
+                }
+        if st.button("Simpan routing", type="primary"):
+            try:
+                update_routes(RouteUpdate(routes=next_routes))
+                st.success("Routing model disimpan.")
+                st.rerun()
+            except Exception as exc:  # noqa: BLE001 - route validation errors are shown inline
+                st.error(f"Gagal menyimpan routing: {exc}")
 
     st.divider()
     st.subheader("Provider usage")
@@ -533,6 +601,7 @@ def render_dashboard() -> None:
 
 
 def main() -> None:
+    load_streamlit_secrets()
     st.title("AOGI.Build")
     st.caption("Autonomous AI Software Engineering Platform · Streamlit Console")
     st.warning(
