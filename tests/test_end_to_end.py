@@ -34,8 +34,12 @@ def test_deterministic_end_to_end_build(client):
     assert {task["agent"] for task in tasks} >= {"project_manager", "researcher", "architect", "developer", "integration", "code_reviewer", "testing_engineer", "release_manager"}
     assert all(task["status"] == "succeeded" for task in tasks)
     tests = client.get(f"/api/projects/{project_id}/tests").json()
-    assert any(test["command"].get("category") == "server-smoke" and test["status"] == "passed" for test in tests)
-    assert any(test["command"].get("category") == "test" and test["status"] == "passed" for test in tests)
+    categories = {test["command"].get("category") for test in tests}
+    # Pipeline is analysis-only: static evidence exists, execution evidence must not.
+    assert "analysis-static" in categories
+    assert "ui-static" in categories
+    assert "feature-static" in categories
+    assert not categories & {"server-smoke", "dependency", "test", "build"}
     assert not any(test["status"] == "failed" for test in tests)
     files = client.get(f"/api/projects/{project_id}/files").json()
     paths = {item["path"] for item in files}

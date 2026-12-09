@@ -1,5 +1,7 @@
 # Keamanan
 
+Prinsip utama: **AOGI tidak pernah menjalankan aplikasi hasil build.** Tidak ada sandbox yang dibutuhkan karena tidak ada kode generated yang dieksekusi; pengguna yang men-download dan menjalankannya sendiri.
+
 ## Credential
 
 - API key disimpan di SQLite dalam bentuk ciphertext Fernet.
@@ -16,24 +18,23 @@
 
 ## Execution
 
-- Docker: network optional, read-only root, tmpfs 2 GB, cap drop, no-new-privileges, CPU/RAM/PID limit; server smoke memakai port yang dipublikasikan hanya ke loopback host.
-- bubblewrap: root filesystem minimal, `/usr` read-only, workspace bind, PID/IPC/UTS namespace, dan network namespace untuk test/build.
-- Linux rootless namespaces: chroot minimal, `/usr` read-only, workspace read-write, PID namespace, capability drop + `no_new_privs`, network namespace untuk test/build, tmpfs 2 GB, serta relay Unix-to-TCP yang hanya mengekspos port smoke di loopback host.
-- Restricted-local: proses terpisah, environment bersih, CPU/RAM/FSIZE/NOFILE/core limit, timeout, process-group kill. Backend ini opt-in dan **bukan security boundary** untuk kode tidak tepercaya.
-- Install dependency memakai network karena unduhan paket diperlukan; environment kredensial host tetap dibersihkan. Test/build dan smoke server tidak memiliki akses jaringan eksternal pada backend namespace.
+- **Tidak ada eksekusi kode generated.** Pipeline AOGI tidak pernah memasang dependensi, menjalankan test, membangun, menyalakan server, atau mengeksekusi perintah apa pun dari aplikasi hasil build.
+- Karena itu tidak ada sandbox, container, namespace, atau preview server; kode berbahaya dari model tidak punya titik eksekusi di host AOGI.
+- Seluruh pemeriksaan berjalan in-process: pembacaan file, parsing AST/JSON, heuristik teks, dan permintaan analisis ke provider AI.
+- Git preparation hanya menjalankan `git` lokal pada workspace (init/add/commit) tanpa shell dan tanpa jaringan; ini bukan eksekusi kode aplikasi.
+- Verifikasi runtime (menjalankan, menguji, smoke test) sepenuhnya dilakukan pengguna di mesinnya sendiri setelah mengunduh source ZIP.
 
 ## External actions
 
 - Tidak ada push GitHub otomatis.
 - Tidak ada deployment otomatis.
+- Tidak ada preview atau run aplikasi oleh server AOGI.
 - Release manager hanya membuat commit Git lokal pada workspace generated.
-- Preview mengikat server ke `127.0.0.1` dan diproxy melalui API AOGI.
 
 ## Operational requirements
 
 - Pasang reverse proxy dengan autentikasi sebelum expose AOGI.
-- Biarkan `AOGI_ALLOW_LOCAL_SANDBOX=0`; aktifkan hanya untuk test lokal yang tepercaya.
-- Terapkan cgroup CPU/RAM/PID dan quota disk/filesystem pada host atau container produksi.
 - Backup `AOGI_DATA_DIR` dan encryption key bersama-sama.
 - Rotasi credential jika pernah terekspos.
 - Batasi ukuran data, CPU, RAM, dan durasi pada level container/orchestrator produksi.
+- Ingat bahwa hasil analisis kode bukan pengganti pengujian runtime; verifikasi aplikasi tetap dilakukan pengguna.

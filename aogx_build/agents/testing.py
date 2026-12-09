@@ -1,124 +1,233 @@
 from __future__ import annotations
 
+import ast
 import json
 import re
+from pathlib import Path
 from typing import Any
 
-import httpx
-
 from ..db import db
-from ..targets import get_target
-from ..utils import new_id, now_iso, truncate
+from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
+from ..utils import IGNORED_DIRS, extract_json, json_dumps, new_id, now_iso, truncate
 from .base import AgentContext, BaseAgent
+
+SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".json"}
 
 
 class TestingEngineerAgent(BaseAgent):
+    """Analisis kode mendalam tanpa pernah menjalankan aplikasi (tanpa sandbox).
+
+    Dua lapis analisis:
+    1. Analisis statis deterministik: syntax Python (AST), validitas JSON, integritas
+       struktur file, keseimbangan kurung JS/CSS (heuristik), marker fitur spesifikasi,
+       serta pemeriksaan viewport/responsive.
+    2. Analisis mendalam oleh model AI bila route review dikonfigurasi: kode dibaca
+       per fungsi, alur data dilogika, dan error/bug potensial diprediksi tanpa
+       klaim bahwa aplikasi pernah dijalankan.
+
+    Temuan blocking (critical/high) menjadi bug dan memicu loop perbaikan
+    debugging -> analisis ulang -> review sampai tidak ada temuan blocking
+    atau budget iterasi habis.
+    """
+
     role = "testing_engineer"
 
     def run(self, context: AgentContext) -> dict[str, Any]:
-        adapter = get_target(context.project["target"])
+        context.event(
+            "analysis_started",
+            "Analisis kode dimulai tanpa menjalankan aplikasi (tanpa sandbox).",
+        )
         results: list[dict[str, Any]] = []
-        for command in adapter.install_commands:
-            context.event("dependency_install_started", f"Memasang dependensi: {' '.join(command)}")
-            result = context.sandbox.run(command, context.workdir, timeout=600, network=True, memory_mb=1536)
-            record = self._record(context, command, result, category="dependency")
-            results.append(record)
-            context.event("dependency_install_finished", f"Instalasi dependensi selesai dengan exit code {result.exit_code}.", level="info" if result.success else "error", data={"exit_code": result.exit_code})
-            if not result.success:
-                break
-        if all(item["status"] == "passed" for item in results):
-            for command in adapter.test_commands:
-                context.event("test_started", f"Menjalankan test: {' '.join(command)}")
-                result = context.sandbox.run(command, context.workdir, timeout=300, network=False)
-                record = self._record(context, command, result, category="test")
-                results.append(record)
-                context.event("test_finished", f"Test selesai dengan exit code {result.exit_code}.", level="info" if result.success else "error", data={"exit_code": result.exit_code, "duration_ms": result.duration_ms})
-            for command in adapter.build_commands:
-                context.event("build_started", f"Build verification: {' '.join(command)}")
-                result = context.sandbox.run(command, context.workdir, timeout=300, network=False)
-                record = self._record(context, command, result, category="build")
-                results.append(record)
-                context.event("build_finished", f"Build selesai dengan exit code {result.exit_code}.", level="info" if result.success else "error", data={"exit_code": result.exit_code})
-        ui_result = self._ui_static_check(context)
-        results.append(ui_result)
+        results.extend(self._structural_checks(context))
         results.extend(self._feature_static_checks(context))
-        if all(item["status"] == "passed" for item in results):
-            smoke = self._server_smoke(context, adapter)
-            results.append(smoke)
+        results.append(self._ui_static_check(context))
+        ai_status = "skipped"
+        provider = None
+        model = None
+        if context.providers.has_route("review"):
+            ai_record, ai_status, provider, model = self._ai_deep_analysis(context)
+            results.append(ai_record)
         else:
-            context.event("server_smoke_skipped", "Smoke test server dilewati karena tahap sebelumnya gagal.", level="warning")
+            context.event(
+                "ai_analysis_skipped",
+                "Route review belum dikonfigurasi; analisis AI dilewati dan analisis statis tetap dijalankan.",
+                level="warning",
+            )
         failures = [item for item in results if item["status"] == "failed"]
+        warnings = [item for item in results if item["status"] == "warning"]
         for failure in failures:
-            self._create_bug(context, failure)
+            self._create_bug(context, failure, severity="high")
+        for warning in warnings:
+            self._create_bug(context, warning, severity="medium")
         status = "failed" if failures else "passed"
         summary = {
             "total": len([item for item in results if item["status"] != "skipped"]),
             "passed": len([item for item in results if item["status"] == "passed"]),
             "failed": len(failures),
+            "warning": len(warnings),
             "skipped": len([item for item in results if item["status"] == "skipped"]),
         }
-        context.event("testing_completed", f"Testing selesai: {summary['passed']} lulus, {summary['failed']} gagal, {summary['skipped']} dilewati.", level="error" if failures else "info", data=summary)
-        return {"status": status, "summary": summary, "results": results}
-
-    def _record(self, context: AgentContext, command: list[str], result: Any, category: str) -> dict[str, Any]:
-        test_id = new_id("test")
-        status = "passed" if result.success else "failed"
-        output = f"$ {' '.join(command)}\n\nSTDOUT:\n{result.stdout}\n\nSTDERR:\n{result.stderr}"
-        db.insert(
-            "test_runs",
-            {
-                "id": test_id,
-                "project_id": context.project_id,
-                "task_id": context.task_id,
-                "iteration": context.project.get("iteration", 0),
-                "command": json.dumps({"category": category, "command": command, "backend": result.backend}),
-                "status": status,
-                "exit_code": result.exit_code,
-                "output": truncate(output, 100000),
-                "duration_ms": result.duration_ms,
-                "created_at": now_iso(),
-            },
+        context.event(
+            "analysis_completed",
+            f"Analisis selesai: {summary['passed']} lulus, {summary['failed']} gagal, {summary['warning']} peringatan. Aplikasi tidak dijalankan.",
+            level="error" if failures else "info",
+            data=summary,
         )
-        return {"id": test_id, "category": category, "command": command, "status": status, "exit_code": result.exit_code, "duration_ms": result.duration_ms, "output": truncate(output, 12000)}
+        output: dict[str, Any] = {
+            "status": status,
+            "summary": summary,
+            "results": results,
+            "ai_status": ai_status,
+            "execution": "none",
+            "mode": "static+ai"
+            if str(ai_status).startswith("completed")
+            else "static-only",
+        }
+        if provider:
+            output["provider"] = provider
+            output["model"] = model
+        return output
 
-    def _ui_static_check(self, context: AgentContext) -> dict[str, Any]:
-        target = context.project["target"]
-        if target == "streamlit-github":
-            app_source = (context.workdir / "app.py").read_text(encoding="utf-8", errors="ignore") if (context.workdir / "app.py").exists() else ""
-            has_layout = "st.set_page_config" in app_source and "layout=" in app_source
-            has_columns = "st.columns" in app_source
-            passed = has_layout and has_columns
-            test_id = new_id("test")
-            output = f"Streamlit page config: {has_layout}\nResponsive columns: {has_columns}\nNote: static inspection, not a visual browser test."
-            db.insert(
-                "test_runs",
-                {
-                    "id": test_id,
-                    "project_id": context.project_id,
-                    "task_id": context.task_id,
-                    "iteration": context.project.get("iteration", 0),
-                    "command": json.dumps({"category": "ui-static", "command": ["inspect", "streamlit-layout"]}),
-                    "status": "passed" if passed else "failed",
-                    "exit_code": 0 if passed else 1,
-                    "output": output,
-                    "duration_ms": 0,
-                    "created_at": now_iso(),
-                },
-            )
-            return {"id": test_id, "category": "ui-static", "command": ["inspect", "streamlit-layout"], "status": "passed" if passed else "failed", "exit_code": 0 if passed else 1, "duration_ms": 0, "output": output}
-        if target in {"fastapi", "flask"}:
-            html_files = list((context.workdir / "templates").glob("*.html")) + list((context.workdir / "static").glob("*.html"))
-        else:
-            html_files = list(context.workdir.glob("*.html"))
-        css_files = list(context.workdir.rglob("*.css"))
-        has_viewport = any('name="viewport"' in path.read_text(encoding="utf-8", errors="ignore") for path in html_files)
-        if target == "nextjs":
-            layout = context.workdir / "app" / "layout.js"
-            has_viewport = layout.exists() and "viewport" in layout.read_text(encoding="utf-8", errors="ignore") and "device-width" in layout.read_text(encoding="utf-8", errors="ignore")
-        has_responsive = any("@media" in path.read_text(encoding="utf-8", errors="ignore") for path in css_files)
-        passed = has_viewport and has_responsive
+    # ------------------------------------------------------------------
+    # Deterministic static analysis (no execution of generated code)
+    # ------------------------------------------------------------------
+    def _structural_checks(self, context: AgentContext) -> list[dict[str, Any]]:
+        python_errors: list[str] = []
+        json_errors: list[str] = []
+        empty_files: list[str] = []
+        imbalances: list[str] = []
+        scanned = 0
+        for path in sorted(context.workdir.rglob("*")):
+            if not path.is_file():
+                continue
+            relative_path = path.relative_to(context.workdir)
+            if any(part in IGNORED_DIRS for part in relative_path.parts):
+                continue
+            relative = str(relative_path)
+            suffix = path.suffix.lower()
+            if suffix not in SOURCE_SUFFIXES:
+                continue
+            scanned += 1
+            try:
+                content = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if not content.strip():
+                empty_files.append(relative)
+                continue
+            if suffix == ".py":
+                try:
+                    ast.parse(content, filename=relative)
+                except SyntaxError as exc:
+                    python_errors.append(f"{relative}:{exc.lineno or 0}: {exc.msg}")
+            elif suffix == ".json":
+                try:
+                    json.loads(content)
+                except ValueError as exc:
+                    json_errors.append(f"{relative}: {exc}")
+            elif suffix in {".js", ".jsx", ".ts", ".tsx"}:
+                issue = self._brace_issue(self._strip_js_noise(content))
+                if issue:
+                    imbalances.append(f"{relative}: {issue}")
+            elif suffix == ".css":
+                stripped = re.sub(r"/\*.*?\*/", "", content, flags=re.DOTALL)
+                issue = self._brace_issue(stripped)
+                if issue:
+                    imbalances.append(f"{relative}: {issue}")
+        records = [
+            self._save(
+                context,
+                category="analysis-static",
+                command=["analyze", "python-syntax"],
+                status="failed" if python_errors else "passed",
+                output=(
+                    "Python files scanned without execution.\n"
+                    + (
+                        "\n".join(python_errors)
+                        if python_errors
+                        else "No syntax errors found via AST parse."
+                    )
+                ),
+            ),
+            self._save(
+                context,
+                category="analysis-static",
+                command=["analyze", "json-validity"],
+                status="failed" if json_errors else "passed",
+                output=(
+                    "JSON files parsed as data only.\n"
+                    + (
+                        "\n".join(json_errors)
+                        if json_errors
+                        else "All JSON files are valid."
+                    )
+                ),
+            ),
+            self._save(
+                context,
+                category="analysis-static",
+                command=["analyze", "source-integrity"],
+                status="failed" if empty_files else "passed",
+                output=(
+                    f"Source files scanned: {scanned}.\n"
+                    + (
+                        f"Empty source files: {', '.join(empty_files)}"
+                        if empty_files
+                        else "No empty source files."
+                    )
+                ),
+            ),
+            self._save(
+                context,
+                category="analysis-static",
+                command=["analyze", "js-css-balance"],
+                status="warning" if imbalances else "passed",
+                output=(
+                    "Heuristic bracket balance after stripping strings/comments (no code executed).\n"
+                    + (
+                        ("\n".join(imbalances))
+                        if imbalances
+                        else "Brackets and braces are balanced."
+                    )
+                ),
+            ),
+        ]
+        return records
+
+    @staticmethod
+    def _strip_js_noise(text: str) -> str:
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+        text = re.sub(r"//[^\n]*", "", text)
+        text = re.sub(r"'(?:\\.|[^'\\\n])*'", "''", text)
+        text = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
+        text = re.sub(r"`(?:\\.|[^`\\])*`", "``", text)
+        return text
+
+    @staticmethod
+    def _brace_issue(text: str) -> str | None:
+        pairs = {")": "(", "]": "[", "}": "{"}
+        stack: list[str] = []
+        for char in text:
+            if char in "([{":
+                stack.append(char)
+            elif char in ")]}":
+                if not stack or stack[-1] != pairs[char]:
+                    return f"unmatched '{char}'"
+                stack.pop()
+        if stack:
+            return f"unclosed '{stack[-1]}'"
+        return None
+
+    def _save(
+        self,
+        context: AgentContext,
+        category: str,
+        command: list[str],
+        status: str,
+        output: str,
+    ) -> dict[str, Any]:
         test_id = new_id("test")
-        output = f"HTML files: {len(html_files)}\nViewport meta: {has_viewport}\nResponsive CSS media queries: {has_responsive}\nNote: static inspection, not a visual browser test."
+        exit_code = {"passed": 0, "warning": 0}.get(status, 1)
         db.insert(
             "test_runs",
             {
@@ -126,22 +235,231 @@ class TestingEngineerAgent(BaseAgent):
                 "project_id": context.project_id,
                 "task_id": context.task_id,
                 "iteration": context.project.get("iteration", 0),
-                "command": json.dumps({"category": "ui-static", "command": ["inspect", "viewport", "responsive-css"]}),
-                "status": "passed" if passed else "failed",
-                "exit_code": 0 if passed else 1,
-                "output": output,
+                "command": json.dumps(
+                    {
+                        "category": category,
+                        "command": command,
+                        "backend": "static-analysis",
+                    }
+                ),
+                "status": status,
+                "exit_code": exit_code,
+                "output": truncate(output, 100000),
                 "duration_ms": 0,
                 "created_at": now_iso(),
             },
         )
-        return {"id": test_id, "category": "ui-static", "command": ["inspect", "viewport", "responsive-css"], "status": "passed" if passed else "failed", "exit_code": 0 if passed else 1, "duration_ms": 0, "output": output}
+        return {
+            "id": test_id,
+            "category": category,
+            "command": command,
+            "status": status,
+            "exit_code": exit_code,
+            "duration_ms": 0,
+            "output": truncate(output, 12000),
+        }
+
+    # ------------------------------------------------------------------
+    # AI deep analysis: predict errors/bugs by reading the code
+    # ------------------------------------------------------------------
+    def _ai_deep_analysis(
+        self, context: AgentContext
+    ) -> tuple[dict[str, Any], str, str | None, str | None]:
+        digest = self._file_digest(context.workdir)
+        writer_provider = context.metadata.get("writer_provider")
+        if not digest:
+            record = self._save(
+                context,
+                category="analysis-ai",
+                command=["analyze", "ai-deep-review"],
+                status="skipped",
+                output="No source files available for AI analysis.",
+            )
+            return record, "skipped:no-source", None, None
+        try:
+            response = context.providers.complete(
+                "review",
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are a senior software analyst performing a deep static review of an application that has NOT been executed. "
+                            "Read every file carefully: trace each function, data flow, state transitions, edge cases, and integration points. "
+                            "Predict runtime errors, logic bugs, null/undefined access, off-by-one errors, broken persistence, race conditions, "
+                            "security issues, and mismatches with the specification. "
+                            'Return ONLY valid JSON: {"findings": [{"severity": "critical|high|medium|low", "file": "relative/path", '
+                            '"line": <int or null>, "title": "short", "description": "root cause and why it fails at runtime", '
+                            '"recommendation": "concrete fix"}]}. '
+                            "Return an empty findings list when the code is sound. "
+                            "Never claim that you ran, tested, or executed anything, and never include secrets."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Specification:\n{json_dumps(context.specification)}\n\n"
+                            f"Architecture:\n{json_dumps(context.architecture)}\n\n"
+                            f"Files:\n{json_dumps(digest)}"
+                        ),
+                    },
+                ],
+                project_id=context.project_id,
+                task_id=context.task_id,
+                max_tokens=6000,
+                temperature=0.1,
+                exclude_providers={writer_provider} if writer_provider else None,
+            )
+            payload = extract_json(response.text)
+            raw_findings = (
+                payload.get("findings", []) if isinstance(payload, dict) else []
+            )
+            if not isinstance(raw_findings, list):
+                raise TypeError("findings must be a list")
+            allowed = {"critical", "high", "medium", "low"}
+            findings: list[dict[str, Any]] = []
+            for item in raw_findings[:30]:
+                if not isinstance(item, dict):
+                    continue
+                severity = str(item.get("severity") or "medium").lower()
+                findings.append(
+                    {
+                        "severity": severity if severity in allowed else "medium",
+                        "file": item.get("file"),
+                        "line": item.get("line"),
+                        "title": str(item.get("title") or "Analisis AI")[:300],
+                        "description": str(item.get("description") or "")[:3000],
+                        "recommendation": str(item.get("recommendation") or "")[:2000],
+                        "source": "ai-analysis",
+                    }
+                )
+            blocking = [
+                item for item in findings if item["severity"] in {"critical", "high"}
+            ]
+            for finding in findings:
+                self._save_bug(context, finding)
+            output = (
+                f"Deep static analysis by {response.provider}/{response.model} (no execution).\n"
+                f"Findings: {len(findings)} ({len(blocking)} blocking).\n"
+                + json_dumps(findings[:10])
+            )
+            record = self._save(
+                context,
+                category="analysis-ai",
+                command=["analyze", "ai-deep-review"],
+                status="failed" if blocking else "passed",
+                output=output,
+            )
+            ai_status = f"completed:{response.provider}/{response.model}"
+            context.event(
+                "deep_analysis_completed",
+                f"Analisis AI mendalam selesai: {len(findings)} temuan, {len(blocking)} blocking.",
+                level="warning" if blocking else "info",
+                data={
+                    "provider": response.provider,
+                    "model": response.model,
+                    "findings": len(findings),
+                    "blocking": len(blocking),
+                },
+            )
+            return record, ai_status, response.provider, response.model
+        except BudgetExceeded:
+            raise
+        except (ProviderError, NoProviderConfigured, ValueError, TypeError) as exc:
+            record = self._save(
+                context,
+                category="analysis-ai",
+                command=["analyze", "ai-deep-review"],
+                status="skipped",
+                output=f"AI deep analysis unavailable: {type(exc).__name__}: {exc}",
+            )
+            context.event(
+                "ai_analysis_unavailable",
+                f"Analisis AI tidak tersedia; pemeriksaan statis tetap menjadi bukti. Alasan: {exc}",
+                level="warning",
+            )
+            return record, f"unavailable:{exc}", None, None
+
+    def _save_bug(self, context: AgentContext, finding: dict[str, Any]) -> None:
+        db.insert(
+            "bugs",
+            {
+                "id": new_id("bug"),
+                "project_id": context.project_id,
+                "task_id": context.task_id,
+                "title": finding["title"],
+                "description": finding["description"],
+                "severity": finding["severity"],
+                "status": "open",
+                "file_path": finding.get("file"),
+                "line_number": finding.get("line"),
+                "solution": finding.get("recommendation"),
+                "created_at": now_iso(),
+            },
+        )
+
+    # ------------------------------------------------------------------
+    # Spec/UI static evidence (unchanged approach, no execution)
+    # ------------------------------------------------------------------
+    def _ui_static_check(self, context: AgentContext) -> dict[str, Any]:
+        target = context.project["target"]
+        if target == "streamlit-github":
+            app_source = (
+                (context.workdir / "app.py").read_text(
+                    encoding="utf-8", errors="ignore"
+                )
+                if (context.workdir / "app.py").exists()
+                else ""
+            )
+            has_layout = "st.set_page_config" in app_source and "layout=" in app_source
+            has_columns = "st.columns" in app_source
+            passed = has_layout and has_columns
+            output = f"Streamlit page config: {has_layout}\nResponsive columns: {has_columns}\nNote: static inspection, not a visual browser test."
+            return self._save(
+                context,
+                category="ui-static",
+                command=["inspect", "streamlit-layout"],
+                status="passed" if passed else "failed",
+                output=output,
+            )
+        if target in {"fastapi", "flask"}:
+            html_files = list((context.workdir / "templates").glob("*.html")) + list(
+                (context.workdir / "static").glob("*.html")
+            )
+        else:
+            html_files = list(context.workdir.glob("*.html"))
+        css_files = list(context.workdir.rglob("*.css"))
+        has_viewport = any(
+            'name="viewport"' in path.read_text(encoding="utf-8", errors="ignore")
+            for path in html_files
+        )
+        if target == "nextjs":
+            layout = context.workdir / "app" / "layout.js"
+            has_viewport = (
+                layout.exists()
+                and "viewport" in layout.read_text(encoding="utf-8", errors="ignore")
+                and "device-width"
+                in layout.read_text(encoding="utf-8", errors="ignore")
+            )
+        has_responsive = any(
+            "@media" in path.read_text(encoding="utf-8", errors="ignore")
+            for path in css_files
+        )
+        passed = has_viewport and has_responsive
+        output = f"HTML files: {len(html_files)}\nViewport meta: {has_viewport}\nResponsive CSS media queries: {has_responsive}\nNote: static inspection, not a visual browser test."
+        return self._save(
+            context,
+            category="ui-static",
+            command=["inspect", "viewport", "responsive-css"],
+            status="passed" if passed else "failed",
+            output=output,
+        )
 
     def _feature_static_checks(self, context: AgentContext) -> list[dict[str, Any]]:
         source_parts = []
         for path in context.workdir.rglob("*"):
-            if not path.is_file() or path.suffix not in {".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css"}:
+            if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
                 continue
-            if any(part in {".git", "node_modules", ".venv", ".aogi_deps", "__pycache__", ".next", "dist"} for part in path.parts):
+            if any(part in IGNORED_DIRS for part in path.parts):
                 continue
             if path.stat().st_size <= 300000:
                 source_parts.append(path.read_text(encoding="utf-8", errors="ignore"))
@@ -160,75 +478,54 @@ class TestingEngineerAgent(BaseAgent):
         records = []
         for feature in context.specification.get("features", []):
             feature_lower = str(feature).lower()
-            candidates = next((values for key, values in markers.items() if key in feature_lower), None)
+            candidates = next(
+                (values for key, values in markers.items() if key in feature_lower),
+                None,
+            )
             if candidates:
                 passed = any(marker in source for marker in candidates)
             else:
-                tokens = [token for token in re.findall(r"[a-zA-Z]{4,}", feature_lower) if token not in {"dengan", "dan", "yang", "untuk", "data", "fitur"}]
+                tokens = [
+                    token
+                    for token in re.findall(r"[a-zA-Z]{4,}", feature_lower)
+                    if token not in {"dengan", "dan", "yang", "untuk", "data", "fitur"}
+                ]
                 passed = any(token in source for token in tokens) if tokens else True
-            test_id = new_id("test")
-            output = f"Feature: {feature}\nStatic implementation markers found: {passed}\nNote: static evidence; functional behavior is covered by generated tests where available."
-            db.insert(
-                "test_runs",
-                {
-                    "id": test_id,
-                    "project_id": context.project_id,
-                    "task_id": context.task_id,
-                    "iteration": context.project.get("iteration", 0),
-                    "command": json.dumps({"category": "feature-static", "feature": feature}),
-                    "status": "passed" if passed else "failed",
-                    "exit_code": 0 if passed else 1,
-                    "output": output,
-                    "duration_ms": 0,
-                    "created_at": now_iso(),
-                },
+            output = f"Feature: {feature}\nStatic implementation markers found: {passed}\nNote: static evidence; no code was executed."
+            records.append(
+                self._save(
+                    context,
+                    category="feature-static",
+                    command=["inspect", "feature", str(feature)],
+                    status="passed" if passed else "failed",
+                    output=output,
+                )
             )
-            records.append({"id": test_id, "category": "feature-static", "feature": feature, "command": ["inspect", "feature", feature], "status": "passed" if passed else "failed", "exit_code": 0 if passed else 1, "duration_ms": 0, "output": output})
         return records
 
-    def _server_smoke(self, context: AgentContext, adapter: Any) -> dict[str, Any]:
-        command = list(adapter.run_command)
-        test_id = new_id("test")
-        try:
-            context.event("server_start", "Menjalankan aplikasi pada port terisolasi.")
-            server = context.sandbox.start_server(context.project_id, context.workdir, command)
-            response = httpx.get(server["url"] + "/", timeout=10)
-            body = response.text
-            passed = response.status_code < 500 and len(body.strip()) > 20
-            output = f"GET / -> {response.status_code}\nContent-Type: {response.headers.get('content-type')}\nBytes: {len(body)}\nBackend: {context.sandbox.backend}\nServer log: {server['log_path']}"
-            if adapter.id in {"flask", "fastapi"}:
-                health = httpx.get(server["url"] + "/api/health", timeout=10)
-                passed = passed and health.status_code == 200
-                output += f"\nGET /api/health -> {health.status_code}"
-            status = "passed" if passed else "failed"
-            exit_code = 0 if passed else 1
-        except Exception as exc:  # noqa: BLE001 - convert startup failures into test evidence
-            output = f"Server smoke failed: {type(exc).__name__}: {exc}"
-            status = "failed"
-            exit_code = 1
-        finally:
-            context.sandbox.stop_server(context.project_id)
-        db.insert(
-            "test_runs",
-            {
-                "id": test_id,
-                "project_id": context.project_id,
-                "task_id": context.task_id,
-                "iteration": context.project.get("iteration", 0),
-                "command": json.dumps({"category": "server-smoke", "command": command}),
-                "status": status,
-                "exit_code": exit_code,
-                "output": truncate(output, 20000),
-                "duration_ms": 0,
-                "created_at": now_iso(),
-            },
-        )
-        context.event("server_smoke_finished", output, level="info" if status == "passed" else "error")
-        return {"id": test_id, "category": "server-smoke", "command": command, "status": status, "exit_code": exit_code, "duration_ms": 0, "output": output}
+    @staticmethod
+    def _file_digest(root: Path) -> list[dict[str, Any]]:
+        digest = []
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in SOURCE_SUFFIXES:
+                continue
+            relative_path = path.relative_to(root)
+            if any(part in IGNORED_DIRS for part in relative_path.parts):
+                continue
+            if path.stat().st_size > 100000:
+                continue
+            try:
+                content = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            digest.append({"path": str(relative_path), "content": content[:30000]})
+        return digest[:120]
 
     @staticmethod
-    def _create_bug(context: AgentContext, failure: dict[str, Any]) -> None:
-        title = f"{failure['category']} failed: {' '.join(failure['command'])}"
+    def _create_bug(
+        context: AgentContext, failure: dict[str, Any], severity: str = "high"
+    ) -> None:
+        title = f"{failure['category']} failed: {' '.join(str(part) for part in failure['command'])}"
         db.insert(
             "bugs",
             {
@@ -238,7 +535,7 @@ class TestingEngineerAgent(BaseAgent):
                 "task_id": context.task_id,
                 "title": title[:300],
                 "description": failure.get("output", "")[:12000],
-                "severity": "high",
+                "severity": severity,
                 "status": "open",
                 "created_at": now_iso(),
             },

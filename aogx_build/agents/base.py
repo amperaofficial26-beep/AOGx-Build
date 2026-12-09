@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 from ..providers.manager import ProviderManager
-from ..sandbox.runner import SandboxManager
 
 
 @dataclass
@@ -15,7 +14,6 @@ class AgentContext:
     task: dict[str, Any]
     workdir: Path
     providers: ProviderManager
-    sandbox: SandboxManager
     emit: Callable[..., int]
     specification: dict[str, Any] = field(default_factory=dict)
     architecture: dict[str, Any] = field(default_factory=dict)

@@ -5,7 +5,7 @@ def test_health_and_dashboard(client):
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert "sandbox" in response.json()
+    assert response.json()["execution"] == "static-analysis-only"
     dashboard = client.get("/")
     assert dashboard.status_code == 200
     assert "AOGI.Build" in dashboard.text

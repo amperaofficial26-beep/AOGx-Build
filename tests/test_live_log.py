@@ -26,9 +26,9 @@ def test_verbs_follow_agent():
     assert live_log.verb_for("project_manager") == "Thinking"
     assert live_log.verb_for("researcher") == "Reading"
     assert live_log.verb_for("developer") == "Writing"
-    assert live_log.verb_for("testing_engineer") == "Testing"
+    assert live_log.verb_for("testing_engineer") == "Analyzing"
     assert live_log.current_activity([]) == ("Thinking", "")
-    assert live_log.current_activity([{"status": "running", "agent": "testing_engineer", "name": "testing"}])[0] == "Testing"
+    assert live_log.current_activity([{"status": "running", "agent": "testing_engineer", "name": "testing"}])[0] == "Analyzing"
 
 
 def test_css_rotation_is_two_slow_then_five_fast_turns():

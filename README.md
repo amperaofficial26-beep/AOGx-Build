@@ -2,7 +2,7 @@
 
 **Autonomous AI Software Engineering Platform**
 
-AOGI.Build mengubah instruksi pengguna menjadi proyek perangkat lunak yang direncanakan, dikembangkan, dijalankan, diuji, diperbaiki, dan dievaluasi melalui quality gate. Dashboard menampilkan event backend nyata; tidak ada progress bar atau agent simulasi.
+AOGI.Build mengubah instruksi pengguna menjadi proyek perangkat lunak yang direncanakan, dikembangkan, dianalisis mendalam, diperbaiki, dan dievaluasi melalui quality gate. Aplikasi hasil build **tidak pernah dijalankan oleh sistem**; semua bukti berasal dari analisis kode dan pengguna tetap menjadi pemeriksa akhir. Dashboard menampilkan event backend nyata; tidak ada progress bar atau agent simulasi.
 
 > Status repositori ini: **MVP terintegrasi**. Provider AI dan Tavily memerlukan API key pengguna. Tanpa key, sistem tetap dapat menjalankan alur deterministik yang jujur dan diberi label `deterministic`; riset eksternal dilewati dan tidak ada sumber yang dikarang.
 
@@ -18,10 +18,11 @@ AOGI.Build mengubah instruksi pengguna menjadi proyek perangkat lunak yang diren
 - API key disimpan terenkripsi dengan Fernet; browser hanya menerima status dan key hint.
 - Routing model per kapabilitas dan fallback berantai.
 - Target adapter: Static Web, Streamlit + GitHub, React/Vite, Next.js, Flask, FastAPI.
-- Eksekusi command dengan timeout, resource limit, environment bersih, process-group cleanup, dan pilihan backend Docker/bubblewrap.
-- Testing nyata: unit/integration test yang dihasilkan, build verification, smoke test server, pemeriksaan fitur statis, UI/responsive static inspection, security review, dan regression loop.
-- Quality gate berbasis bukti dan laporan rilis yang transparan.
-- Download source ZIP dan preview aplikasi hasil generate.
+- Analisis kode tanpa eksekusi: syntax Python (AST), validitas JSON, integritas struktur file, keseimbangan kurung JS/CSS, pemeriksaan fitur statis, UI/responsive static inspection, dan security review statis.
+- Analisis mendalam oleh model AI: kode dibaca per fungsi, alur data dilogika, dan error/bug potensial diprediksi sebelum pengguna menjalankannya.
+- Loop perbaikan: temuan blocking (critical/high) menjadi bug, lalu debugging → analisis ulang → review diulang sesuai iteration budget sampai tidak ada temuan blocking.
+- Quality gate berbasis bukti analisis dan laporan rilis yang transparan, termasuk catatan bahwa verifikasi runtime manual oleh pengguna tetap diperlukan.
+- Download source ZIP; pengguna yang menjalankan dan mengecek aplikasi hasil build.
 
 ## Quick start
 
@@ -103,9 +104,9 @@ Contoh lengkap tersedia di `.streamlit/secrets.toml.example`. Jangan commit file
 Batasan Streamlit Community Cloud:
 
 - Filesystem bersifat sementara, sehingga database dan workspace dapat hilang saat app restart.
-- Fitur yang menjalankan kode generated membutuhkan sandbox seperti Docker/bubblewrap. Hosting Streamlit sederhana mungkin hanya dapat menjalankan UI tanpa isolasi penuh.
+- AOGI tidak pernah menjalankan aplikasi hasil build, jadi tidak memerlukan sandbox; pengguna mengunduh source ZIP dan menjalankannya sendiri untuk verifikasi.
 - Jangan expose aplikasi publik tanpa autentikasi karena API key provider disimpan di backend.
-- Untuk penggunaan produksi, deploy FastAPI sebagai web service dengan persistent disk dan sandbox penuh.
+- Untuk penggunaan produksi, deploy FastAPI sebagai web service dengan persistent disk.
 
 ### Konfigurasi provider
 
@@ -117,18 +118,14 @@ Batasan Streamlit Community Cloud:
 
 API key tidak dikirim kembali ke browser. Jangan commit `.env`, database, atau file key enkripsi.
 
-### Sandbox
+### Analisis tanpa eksekusi
 
-Backend dipilih otomatis dengan prioritas:
+AOGI tidak menjalankan, membangun, atau menyalakan aplikasi hasil build — tidak ada sandbox dan tidak ada preview server. Sebagai gantinya:
 
-1. Docker
-2. bubblewrap
-3. Linux rootless namespaces (`unshare`) bila tersedia
-4. `restricted-local` hanya untuk pengembangan dan hanya jika opt-in
-
-Backend `linux-namespaces` menyediakan chroot minimal, `/usr` read-only, workspace read-write, PID namespace, network namespace untuk test/build, pencegahan eskalasi capability, dan relay HTTP loopback untuk smoke test. Backend ini tetap memerlukan cgroup dan quota disk tingkat host untuk penggunaan produksi.
-
-`restricted-local` membatasi CPU/RAM/file descriptor/waktu dan membersihkan environment, tetapi **bukan security boundary** untuk kode tidak tepercaya. Default `AOGI_ALLOW_LOCAL_SANDBOX=0`; bila tidak ada backend isolasi, AOGI menolak menjalankan kode generated.
+1. **Analisis statis deterministik** — syntax Python (AST), validitas JSON, file kosong, keseimbangan kurung JS/CSS (heuristik), viewport/responsive, dan marker fitur spesifikasi.
+2. **Analisis mendalam oleh model AI** (bila route `review` dikonfigurasi) — seluruh kode dibaca per fungsi, alur data dilogika, dan error/bug potensial diprediksi dengan temuan berseverity (critical/high/medium/low).
+3. **Loop perbaikan** — temuan critical/high menjadi bug; debugging menulis patch, lalu analisis ulang dan review diulang sampai tidak ada temuan blocking atau budget iterasi habis.
+4. **Serah terima** — pengguna mengunduh source ZIP, menjalankan aplikasi sendiri di mesinnya, dan melakukan verifikasi akhir. Quality gate selalu mencatat bahwa verifikasi runtime manual masih diperlukan.
 
 ## Alur autonomous run
 
@@ -138,12 +135,12 @@ Backend `linux-namespaces` menyediakan chroot minimal, `/usr` read-only, workspa
 4. Developer menghasilkan aplikasi dan dokumentasi secara paralel.
 5. Integration menggabungkan file dari worktree.
 6. Code Reviewer memeriksa statis dan, bila tersedia, menggunakan model berbeda dari penulis.
-7. Testing Engineer memasang dependensi, menjalankan test/build, dan menyalakan aplikasi untuk smoke test.
-8. Debugging menerapkan patch terarah bila ada kegagalan.
-9. Regression testing dan review diulang sesuai iteration budget.
-10. Release Manager mengevaluasi quality gate dan membuat README, deployment guide, test report, bug report, serta release report.
+7. Code Analyst menganalisis kode tanpa menjalankan aplikasi: pemeriksaan statis deterministik plus analisis mendalam oleh model AI yang memprediksi error dan bug.
+8. Debugging menerapkan patch terarah bila ada temuan blocking.
+9. Analisis ulang dan review diulang sesuai iteration budget sampai quality gate terpenuhi.
+10. Release Manager mengevaluasi quality gate dan membuat README, deployment guide, analysis report, bug report, serta release report.
 
-Proses berhenti dengan status `needs_attention`, `budget_exceeded`, `failed`, `cancelled`, atau `stopped` bila quality gate belum terpenuhi. AOGI tidak mengklaim aplikasi sempurna atau bebas bug.
+Proses berhenti dengan status `needs_attention`, `budget_exceeded`, `failed`, `cancelled`, atau `stopped` bila quality gate belum terpenuhi. AOGI tidak mengklaim aplikasi sempurna atau bebas bug, dan tidak pernah mengklaim aplikasi sudah dijalankan — verifikasi runtime tetap tanggung jawab pengguna.
 
 ## API utama
 
@@ -171,13 +168,13 @@ python -m compileall -q aogx_build
 node --check aogx_build/static/app.js
 ```
 
-Test platform mencakup API, persistence, keamanan path, provider routing dengan mock transport, task generation, sandbox, dan satu alur end-to-end deterministik yang benar-benar menjalankan generated app.
+Test platform mencakup API, persistence, keamanan path, provider routing dengan mock transport, task generation, dan satu alur end-to-end deterministik yang mencapai quality gate berbasis analisis kode tanpa pernah menjalankan generated app.
 
 ## Batasan yang diketahui
 
 - Belum ada autentikasi multi-user. Jangan expose langsung ke internet tanpa reverse proxy dan autentikasi.
-- Preview dan eksekusi generated app berjalan lokal pada host AOGI; Docker direkomendasikan untuk isolasi penuh.
-- Browser E2E visual belum tersedia di lingkungan tanpa browser. UI saat ini diverifikasi melalui static inspection dan test aplikasi; dashboard tidak menyembunyikan keterbatasan ini.
+- AOGI tidak pernah menjalankan aplikasi hasil build; hasil analisis kode bukan pengganti pengujian runtime. Pengguna mengunduh source ZIP dan memverifikasi sendiri.
+- Browser E2E visual belum tersedia di lingkungan tanpa browser. UI hasil build diverifikasi melalui static inspection; dashboard tidak menyembunyikan keterbatasan ini.
 - Model capability tidak diasumsikan seragam. Pengguna harus memilih model dari katalog resmi dan mengonfigurasi routing.
 - Push GitHub dan deployment tidak dilakukan tanpa persetujuan eksplisit.
 - Generator deterministik adalah fallback transparan, bukan klaim bahwa model AI telah digunakan.
@@ -185,6 +182,6 @@ Test platform mencakup API, persistence, keamanan path, provider routing dengan 
 ## Dokumentasi
 
 - [Arsitektur](docs/ARCHITECTURE.md)
-- [Keamanan & sandbox](docs/SECURITY.md)
+- [Keamanan & analisis tanpa eksekusi](docs/SECURITY.md)
 - [Provider & referensi API resmi](docs/PROVIDERS.md)
 - [Status implementasi](docs/IMPLEMENTATION_STATUS.md)

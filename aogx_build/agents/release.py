@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from typing import Any
 
 from ..db import db
@@ -19,24 +20,24 @@ class ReleaseManagerAgent(BaseAgent):
         blocking = [bug for bug in bugs if bug["status"] == "open" and bug["severity"] in {"critical", "high"}]
         failed_tests = [test for test in tests if test["status"] == "failed"]
         categories = {json.loads(test["command"]).get("category", "unknown") for test in tests if test["status"] in {"passed", "failed"}}
-        required_categories = {"test", "server-smoke", "ui-static"}
-        if context.project["target"] in {"react", "nextjs", "static-web"}:
-            required_categories.add("build")
-        if context.project["target"] in {"streamlit-github", "flask", "fastapi"}:
-            required_categories.add("dependency")
+        required_categories = {"analysis-static", "ui-static"}
+        ai_required = context.providers.has_route("review")
+        ai_records = [test for test in tests if json.loads(test["command"]).get("category") == "analysis-ai"]
+        ai_analysis_ok = (not ai_required) or any(test["status"] == "passed" for test in ai_records)
         review = db.fetch_one(
             "SELECT status FROM tasks WHERE project_id = ? AND agent = 'code_reviewer' ORDER BY created_at DESC LIMIT 1",
             (context.project_id,),
         )
         checks = {
-            "tests_executed": bool(tests),
-            "required_test_categories": required_categories.issubset(categories),
-            "no_failed_tests": not failed_tests,
+            "analysis_executed": bool(tests),
+            "required_analysis_categories": required_categories.issubset(categories),
+            "deep_ai_analysis": ai_analysis_ok,
+            "no_failed_analyses": not failed_tests,
             "no_open_critical_or_high": not blocking,
             "documentation": all(docs.values()),
             "independent_or_static_review": bool(review and review["status"] == "succeeded"),
             "acceptance_criteria_defined": bool(context.specification.get("acceptance_criteria")),
-            "sandbox_security_reviewed": True,
+            "static_analysis_only_no_execution": True,
         }
         ready = all(checks.values())
         quality_gate = {
@@ -45,7 +46,10 @@ class ReleaseManagerAgent(BaseAgent):
             "checks": checks,
             "open_blocking_bugs": len(blocking),
             "failed_tests": len(failed_tests),
-            "limitations": context.specification.get("assumptions", []),
+            "limitations": [
+                *context.specification.get("assumptions", []),
+                "Sistem tidak pernah menjalankan aplikasi hasil build; verifikasi runtime manual oleh pengguna tetap diperlukan.",
+            ],
             "evaluated_at": now_iso(),
         }
         self._write_reports(context, tests, bugs, quality_gate)
@@ -58,7 +62,16 @@ class ReleaseManagerAgent(BaseAgent):
     def _write_reports(self, context: AgentContext, tests: list[dict[str, Any]], bugs: list[dict[str, Any]], gate: dict[str, Any]) -> None:
         passed = sum(test["status"] == "passed" for test in tests)
         failed = sum(test["status"] == "failed" for test in tests)
-        test_lines = ["# Test Results", "", f"- Passed: {passed}", f"- Failed: {failed}", f"- Total records: {len(tests)}", ""]
+        test_lines = [
+            "# Analysis Results",
+            "",
+            "All evidence comes from static code analysis. The generated application was never executed.",
+            "",
+            f"- Passed: {passed}",
+            f"- Failed: {failed}",
+            f"- Total records: {len(tests)}",
+            "",
+        ]
         for test in tests:
             category = self._category(test)
             test_lines.extend([f"## {category} · {test['status']}", f"- Command: `{test['command']}`", f"- Exit code: {test['exit_code']}", f"- Duration: {test['duration_ms']} ms", "", "```", (test.get("output") or "")[:5000], "```", ""])
@@ -78,8 +91,19 @@ class ReleaseManagerAgent(BaseAgent):
         release_lines.extend(["", "## Acceptance Criteria", ""])
         release_lines.extend(f"- {item['id']}: {item['description']}" for item in context.specification.get("acceptance_criteria", []))
         release_lines.extend(["", "## Known Limitations", ""])
-        release_lines.extend(f"- {item}" for item in context.specification.get("assumptions", []))
-        release_lines.extend(["", "No external push or deployment was performed. Local Git preparation does not imply publication.", ""])
+        release_lines.extend(f"- {item}" for item in gate["limitations"])
+        release_lines.extend(
+            [
+                "",
+                "## Runtime Verification",
+                "",
+                "- The system never ran or smoke-tested the generated application; all evidence is static analysis.",
+                "- Download the source, run it locally, and verify manually before production use.",
+                "",
+                "No external push or deployment was performed. Local Git preparation does not imply publication.",
+                "",
+            ]
+        )
         for relative, content in {
             "TEST_RESULTS.md": "\n".join(test_lines),
             "BUG_REPORT.md": "\n".join(bug_lines),
@@ -104,8 +128,12 @@ class ReleaseManagerAgent(BaseAgent):
         ]
         outputs = []
         for command in commands:
-            result = context.sandbox.run(command, context.workdir, timeout=60, network=False)
-            outputs.append({"command": command, "exit_code": result.exit_code, "output": (result.stdout + result.stderr)[-2000:]})
-            if result.exit_code != 0:
+            try:
+                result = subprocess.run(command, cwd=context.workdir, capture_output=True, text=True, timeout=60, check=False)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                outputs.append({"command": command, "exit_code": 127, "output": f"{type(exc).__name__}: {exc}"})
+                return {"prepared": False, "pushed": False, "steps": outputs}
+            outputs.append({"command": command, "exit_code": result.returncode, "output": ((result.stdout or "") + (result.stderr or ""))[-2000:]})
+            if result.returncode != 0:
                 return {"prepared": False, "pushed": False, "steps": outputs}
         return {"prepared": True, "pushed": False, "steps": outputs, "note": "Local commit only. No remote push or deployment performed."}
