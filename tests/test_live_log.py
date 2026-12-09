@@ -31,10 +31,17 @@ def test_verbs_follow_agent():
     assert live_log.current_activity([{"status": "running", "agent": "testing_engineer", "name": "testing"}])[0] == "Testing"
 
 
-def test_css_rotation_is_slow_fast_slow_fast():
+def test_css_rotation_is_two_slow_then_five_fast_turns():
     css = live_log.load_css()
     assert "@keyframes aogi-spin" in css and "@keyframes aogi-sweep" in css
-    assert "25%{transform:rotate(40deg)}" in css and "50%{transform:rotate(180deg)}" in css
+    assert "rotate(720deg)" in css  # 2 putaran santai
+    assert "rotate(2520deg)" in css  # + 5 putaran cepat
+    assert "cubic-bezier(.5,.08,.5,.92)" in css  # kecepatan menyambung halus
+
+
+def test_assistant_avatar_is_hidden():
+    style = (live_log.ROOT / "aogx_build" / "composer" / "style.css").read_text()
+    assert 'stChatMessageAvatarAssistant"]{display:none' in style
 
 
 def test_log_is_built_from_real_events_and_escaped():
