@@ -1,26 +1,82 @@
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
 from aogx_build.api.routes import list_projects
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def submission(text, *, mode="auto", target="static-web", files=None, id="first"):
+    return {"id": id, "text": text, "mode": mode, "target": target, "files": files or []}
+
 
 def test_streamlit_chat_console_loads_without_exception():
-    root = Path(__file__).resolve().parents[1]
-    app = AppTest.from_file(root / "app.py", default_timeout=30).run()
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
     assert not app.exception
-    assert len(app.chat_input) == 1
+    assert len(app.get("component_instance")) == 1
     assert any("Mau ngobrol atau membuat aplikasi?" in item.value for item in app.markdown)
 
 
 def test_normal_chat_does_not_create_project():
-    root = Path(__file__).resolve().parents[1]
-    app = AppTest.from_file(root / "app.py", default_timeout=30).run()
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
     before = len(list_projects())
-
-    app.chat_input[0].set_value("Halo, apa kabar?").run()
-
+    app.session_state["aogx_composer"] = submission("Halo, apa kabar?")
+    app.run()
     assert not app.exception
     assert len(list_projects()) == before
+    assert [m["role"] for m in app.session_state["aogi_messages"]] == ["user", "assistant"]
+
+
+def test_chat_mode_and_attachment_context():
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    before = len(list_projects())
+    files = [{"name": "notes.txt", "type": "text/plain", "data": base64.b64encode(b"project details").decode()}]
+    app.session_state["aogx_composer"] = submission("buat aplikasi web", mode="chat", files=files)
+    app.run()
+    assert not app.exception
+    assert len(list_projects()) == before
+    assert "project details" in app.session_state["aogi_messages"][0]["context"]
+    app.run()
+    assert len(app.session_state["aogi_messages"]) == 2  # no duplicate submission on rerun
+
+
+def test_binary_attachment_is_not_claimed_to_be_read():
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    files = [{"name": "data.pdf", "type": "application/pdf", "data": base64.b64encode(b"test").decode()}]
+    app.session_state["aogx_composer"] = submission("Apa isi file ini?", files=files)
+    app.run()
+    assert not app.exception
+    assert "belum dapat dianalisis" in app.session_state["aogi_messages"][-1]["content"]
+
+
+def test_build_mode_uses_target_and_file_context(monkeypatch):
+    import aogx_build.api.routes as routes
+
+    captured = {}
+
+    def fake_create(project):
+        captured["project"] = project
+        raise RuntimeError("stop before starting a build")
+
+    monkeypatch.setattr(routes, "create_project", fake_create)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    files = [{"name": "spec.md", "type": "text/plain", "data": base64.b64encode(b"Feature A").decode()}]
+    app.session_state["aogx_composer"] = submission("Dashboard untuk toko", mode="build", target="react", files=files)
+    app.run()
+    assert not app.exception
+    assert captured["project"].target == "react"
+    assert "Feature A" in captured["project"].instruction
+
+
+def test_large_text_attachment_is_bounded_and_warned():
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    files = [{"name": "long.txt", "type": "text/plain", "data": base64.b64encode(b"x" * 25000).decode()}]
+    app.session_state["aogx_composer"] = submission("Ringkas", files=files)
+    app.run()
+    assert not app.exception
+    assert len(app.session_state["aogi_messages"][0]["attachments"][0]["text"]) == 20000
+    assert "20.000 karakter" in app.session_state["aogi_messages"][-1]["content"]
