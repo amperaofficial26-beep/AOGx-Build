@@ -8,7 +8,8 @@ from .providers.manager import provider_manager
 
 PROVIDER_IDS = ("groq", "openrouter", "xkiro", "gemini", "nvidia", "cohere", "tavily")
 CHAT_PROVIDER_IDS = set(PROVIDER_IDS) - {"tavily"}
-CAPABILITIES = {"general", "reasoning", "coding", "vision", "review", "rerank"}
+CAPABILITIES = {"general", "reasoning", "coding", "vision", "review", "rerank", "chat"}
+DEFAULT_GROQ_CHAT_MODEL = "llama-3.3-70b-versatile"
 
 
 def _nested(value: Any, *path: str) -> Any:
@@ -114,12 +115,31 @@ def apply_streamlit_secrets(secrets: Mapping[str, Any]) -> dict[str, Any]:
             ("AOGI_ROUTES",),
         ),
     )
+    routes: dict[str, dict[str, Any]] = {}
     if raw_routes:
         try:
             routes = _normalize_routes(raw_routes)
-            if routes and provider_manager.get_routes() != routes:
-                provider_manager.set_routes(routes)
-            summary["routes"] = bool(routes)
         except Exception as exc:  # noqa: BLE001 - invalid route config must be visible
             summary["errors"].append(f"routes: {exc}")
+
+    if "groq" in summary["providers"] and "chat" not in routes:
+        chat_model = _first_value(
+            secrets,
+            (
+                ("providers", "groq", "chat_model"),
+                ("aogi", "providers", "groq", "chat_model"),
+                ("groq", "chat_model"),
+                ("GROQ_CHAT_MODEL",),
+                ("AOGI_GROQ_CHAT_MODEL",),
+            ),
+        )
+        routes["chat"] = {
+            "provider": "groq",
+            "model": str(chat_model or DEFAULT_GROQ_CHAT_MODEL).strip(),
+            "fallbacks": [],
+        }
+
+    if routes and provider_manager.get_routes() != routes:
+        provider_manager.set_routes(routes)
+    summary["routes"] = bool(routes)
     return summary
