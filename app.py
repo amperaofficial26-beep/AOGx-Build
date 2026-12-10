@@ -305,7 +305,9 @@ def render_messages() -> None:
             if message.get("card"):
                 st.markdown(_render_card_message(message), unsafe_allow_html=True)
             elif message.get("content"):
-                st.markdown(message["content"])
+                # Kartu terjawab disimpan sebagai HTML di content (key card dilepas)
+                # — tanpa unsafe_allow_html, st.markdown menescape-nya jadi kode mentah.
+                st.markdown(message["content"], unsafe_allow_html=_is_card_html(message["content"]))
             if message.get("log_html"):
                 with st.expander("Log build", expanded=False):
                     st.markdown(message["log_html"], unsafe_allow_html=True)
@@ -324,11 +326,19 @@ def append_message(role: str, content: str, **extra: Any) -> None:
     st.session_state["aogi_messages"].append({"role": role, "content": content, **extra})
 
 
+def _is_card_html(content: str) -> bool:
+    """True bila konten adalah HTML kartu interaksi (hasil ``card_html``)."""
+    return content.lstrip().startswith('<div class="aogi-card')
+
+
 def _render_card_message(message: dict[str, Any]) -> str:
     step = str(message.get("card") or "")
     wizard = st.session_state.get("aogi_wizard")
     if isinstance(wizard, dict) and str(wizard.get("step") or "") == step:
         return card_html(step, wizard)
+    stored = str(message.get("content") or "")
+    if _is_card_html(stored):
+        return stored  # kartu beku: pakai HTML tersimpan agar pilihan tetap terlihat
     return card_html(step, {}, done=True)
 
 
