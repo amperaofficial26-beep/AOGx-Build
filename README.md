@@ -53,6 +53,8 @@ Kolom chat memiliki tombol **+** untuk memilih file atau gambar dan membuka kame
 
 Lampiran dibatasi 10 file dengan total 3 MB. File teks UTF-8 yang didukung diteruskan sebagai konteks, maksimal 20.000 karakter total; lampiran gambar ditampilkan di chat, tetapi gambar dan file nonteks belum dianalisis oleh backend. Lampiran berada di sesi chat dan bukan file proyek build. Tekan Enter untuk mengirim atau Shift+Enter untuk baris baru.
 
+Permintaan build melewati fase **Thinking** singkat, lalu kartu interaksi muncul sebagai panel melayang tepat di atas kolom chat input (bukan pesan di kolom chat): format aplikasi → teknologi → prioritas fitur → penyimpanan data → kebutuhan tambahan. Logo dan judul layar awal disembunyikan selama fase thinking, setiap kartu baru dianimasikan dari balik kolom input, dan kartu yang dijawab rontok menjadi butiran debu sebelum kartu berikutnya naik. Kartu terakhir menutup wizard dan build langsung dimulai.
+
 Untuk Streamlit Community Cloud:
 
 1. Push branch yang berisi implementasi ini ke GitHub.

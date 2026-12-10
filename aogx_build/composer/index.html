@@ -43,9 +43,15 @@ input[type=file]{display:none}
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
-    if(window.__aogiChatUi === 'v2') return;
-    window.__aogiChatUi = 'v2';
+    if(window.__aogiChatUi === 'v3') return;
+    window.__aogiChatUi = 'v3';
     var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
+    var DOCK_GAP = 10;    // jarak tepi bawah kartu ke tepi atas kotak input
+    var ENTER_MS = 1100;  // umur class animasi masuk
+    var SEND_MS = 640;    // payload dikirim setelah kartu rontok
+    var reduced = false;
+    try{ reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(err){}
+
     function revealMarker(m){
       if(!m.classList.contains('aogi-reveal')) return;
       var wrap = m.closest('[data-testid="stMarkdown"]');
@@ -60,7 +66,6 @@ input[type=file]{display:none}
       });
       m.classList.remove('aogi-reveal');
     }
-    function scan(){ document.querySelectorAll('.aogi-msg').forEach(revealMarker); positionDock(); }
     function stamp(){
       document.querySelectorAll('.aogi-actions .aogi-ts').forEach(function(s){
         var ts = +s.dataset.ts;
@@ -103,8 +108,63 @@ input[type=file]{display:none}
     function aogiCardSend(payload){
       if(window.__aogiComposer && window.__aogiComposer.card) window.__aogiComposer.card(payload);
     }
+
+    /* ---------- Dock kartu: satu dock aktif, posisi menempel kolom input ---------- */
+    function docks(){ return Array.prototype.slice.call(document.querySelectorAll('.aogi-card-dock')); }
+    function activeDock(){
+      var list = docks();
+      if(!list.length) return null;
+      var last = list[list.length - 1];
+      // Sisa dock lama (elemen yang belum dibuang Streamlit) disembunyikan supaya
+      // tidak menutupi kartu baru; dock terakhir selalu dipastikan tampil.
+      for(var i = 0; i < list.length - 1; i++) list[i].style.display = 'none';
+      if(last.style.display === 'none') last.style.display = '';
+      return last;
+    }
+    function composerBox(){
+      var iframe = document.querySelector('iframe[title$="aogx_composer"]') || document.querySelector('iframe[data-testid="stCustomComponentV1"]');
+      if(!iframe) return null;
+      var rect = iframe.getBoundingClientRect();
+      if(rect.height < 40 || rect.width < 40) return null;  // iframe belum terlayout
+      var info = window.__aogiComposerBox;
+      // info.top = posisi kotak input di dalam iframe (bukan tepi atas kontainer,
+      // yang punya padding 124px untuk panel lampiran/pengaturan).
+      var top = rect.top + (info && isFinite(info.top) ? info.top : Math.max(0, rect.height - 152));
+      return { top: top, left: rect.left, width: rect.width };
+    }
+    function positionDock(){
+      var dock = activeDock();
+      if(!dock) return;
+      var box = composerBox();
+      if(!box) return;
+      dock.style.bottom = Math.round(window.innerHeight - box.top + DOCK_GAP) + 'px';
+      dock.style.left = Math.round(box.left + box.width / 2) + 'px';
+      dock.style.width = Math.round(Math.min(box.width, 710)) + 'px';
+    }
+    var lastToken = null;
+    function enterDock(dock){
+      var token = dock.getAttribute('data-aogi-card') || '';
+      if(token === lastToken) return;
+      lastToken = token;
+      dock.classList.remove('aogi-dock-in');
+      dock.querySelectorAll('.aogi-card').forEach(function(c){
+        c.classList.remove('aogi-sending', 'aogi-shatter');
+      });
+      if(reduced) return;
+      void dock.offsetWidth;  // paksa reflow agar animasi bisa diputar ulang
+      dock.classList.add('aogi-dock-in');
+      window.setTimeout(function(){ dock.classList.remove('aogi-dock-in'); }, ENTER_MS);
+    }
+    function scan(){
+      document.querySelectorAll('.aogi-msg').forEach(revealMarker);
+      var dock = activeDock();
+      if(dock){ positionDock(); enterDock(dock); }
+    }
+
+    /* ---------- Debu: kartu rontok ke bawah saat dijawab ---------- */
     function aogiDust(card){
       try{
+        if(reduced) return;
         var rect = card.getBoundingClientRect();
         var layer = document.createElement('div');
         layer.className = 'aogi-dust-layer';
@@ -112,32 +172,45 @@ input[type=file]{display:none}
         layer.style.top = rect.top + 'px';
         layer.style.width = rect.width + 'px';
         layer.style.height = rect.height + 'px';
-        for(var i = 0; i < 30; i++){
+        for(var i = 0; i < 46; i++){
           var p = document.createElement('span');
-          var size = 2 + Math.random() * 4;
+          var size = 2 + Math.random() * 5;
           p.style.left = (Math.random() * 100) + '%';
-          p.style.top = (Math.random() * 100) + '%';
-          p.style.width = size + 'px';
-          p.style.height = size + 'px';
-          p.style.background = Math.random() < 0.3 ? '#c4b5fd' : '#9a99a6';
-          p.style.setProperty('--dx', Math.round(Math.random() * 44 - 22) + 'px');
-          p.style.animationDuration = (0.6 + Math.random() * 0.5) + 's';
-          p.style.animationDelay = (Math.random() * 0.18) + 's';
+          p.style.top = (30 + Math.pow(Math.random(), 0.7) * 66) + '%';
+          p.style.width = size.toFixed(1) + 'px';
+          p.style.height = size.toFixed(1) + 'px';
+          p.style.opacity = (0.55 + Math.random() * 0.45).toFixed(2);
+          p.style.background = Math.random() < 0.34 ? '#c4b5fd' : (Math.random() < 0.5 ? '#8c8b9a' : '#eae5ff');
+          if(Math.random() < 0.25) p.style.borderRadius = '2px';
+          p.style.setProperty('--dx', Math.round((Math.random() * 2 - 1) * 48) + 'px');
+          p.style.setProperty('--fall', Math.round(90 + Math.random() * 180) + 'px');
+          p.style.setProperty('--rot', Math.round((Math.random() * 2 - 1) * 200) + 'deg');
+          p.style.animationDuration = (0.75 + Math.random() * 0.75).toFixed(2) + 's';
+          p.style.animationDelay = (Math.random() * 0.22).toFixed(2) + 's';
           layer.appendChild(p);
         }
         document.body.appendChild(layer);
-        setTimeout(function(){ if(layer.parentNode) layer.parentNode.removeChild(layer); }, 1500);
+        window.setTimeout(function(){ if(layer.parentNode) layer.parentNode.removeChild(layer); }, 2400);
       }catch(err){}
     }
-    function positionDock(){
-      var dock = document.querySelector('.aogi-card-dock');
-      if(!dock) return;
-      var iframe = document.querySelector('iframe[title$="aogx_composer"]');
-      var comp = iframe && iframe.closest('[data-testid="stElementContainer"]');
-      if(!comp) return;
-      var top = comp.getBoundingClientRect().top;
-      dock.style.bottom = Math.max(96, window.innerHeight - top + 14) + 'px';
+    function shatter(card, payload){
+      card.classList.add('aogi-sending');
+      aogiDust(card);
+      card.classList.add('aogi-shatter');
+      var dock = card.closest('.aogi-card-dock');
+      var token = dock ? dock.getAttribute('data-aogi-card') : '';
+      window.setTimeout(function(){
+        // Jaring aman: bila server tidak sempat mengganti kartu, kartu tidak
+        // boleh tertinggal kosong (transparan) selamanya.
+        if(!document.body.contains(card)) return;
+        var current = card.closest('.aogi-card-dock');
+        if(current && current.getAttribute('data-aogi-card') === token){
+          card.classList.remove('aogi-shatter', 'aogi-sending');
+        }
+      }, 3200);
+      window.setTimeout(function(){ aogiCardSend(payload); }, SEND_MS);
     }
+
     document.addEventListener('click', function(e){
       var t = e.target;
       if(!t || !t.closest) return;
@@ -180,23 +253,16 @@ input[type=file]{display:none}
               payload = {step:step, value:sel.dataset.value, extra:extras};
             }
           }
-          if(payload){
-            // Jawaban final: kartu pecah jadi butiran debu yang rontok ke bawah
-            // (di belakang kolom chat input) — payload menyusul setelah animasi.
-            card.classList.add('aogi-sending');
-            aogiDust(card);
-            card.classList.add('aogi-shatter');
-            setTimeout(function(){ aogiCardSend(payload); }, 700);
-          }
+          if(payload){ shatter(card, payload); }
           return;
         }
         return;
       }
       var b = t.closest('.aogi-actions button[data-act]');
       if(!b) return;
-      var act = b.dataset.act;
+      var act2 = b.dataset.act;
       var bar = b.closest('.aogi-actions');
-      if(act === 'copy'){
+      if(act2 === 'copy'){
         var text = messageText(bar);
         if(!text) return;
         copyText(text).then(function(){
@@ -205,7 +271,7 @@ input[type=file]{display:none}
         });
         return;
       }
-      if(act === 'speak'){
+      if(act2 === 'speak'){
         if(!window.speechSynthesis) return;
         if(window.speechSynthesis.speaking){
           window.speechSynthesis.cancel();
@@ -219,36 +285,55 @@ input[type=file]{display:none}
         window.speechSynthesis.speak(u);
         return;
       }
-      if(act === 'up' || act === 'down'){
-        var other = bar.querySelector(act === 'up' ? '[data-act="down"]' : '[data-act="up"]');
+      if(act2 === 'up' || act2 === 'down'){
+        var other = bar.querySelector(act2 === 'up' ? '[data-act="down"]' : '[data-act="up"]');
         var on = !b.classList.contains('active');
         b.classList.toggle('active', on);
         if(other) other.classList.remove('active');
         return;
       }
-      if(act === 'regen'){
+      if(act2 === 'regen'){
         var users = [];
         document.querySelectorAll('.aogi-msg[data-role="user"]').forEach(function(m){ users.push(m); });
         var last = users[users.length - 1];
         if(!last) return;
         var wrap = last.closest('[data-testid="stMarkdown"]');
         var el = wrap && wrap.nextElementSibling;
-        var t = (el && el.matches('[data-testid="stMarkdown"]')) ? el.textContent.trim() : '';
-        if(t && window.__aogiComposer && window.__aogiComposer.send) window.__aogiComposer.send(t, 'chat', true);
+        var msg = (el && el.matches('[data-testid="stMarkdown"]')) ? el.textContent.trim() : '';
+        if(msg && window.__aogiComposer && window.__aogiComposer.send) window.__aogiComposer.send(msg, 'chat', true);
         return;
       }
     }, false);
+
+    // Reaksi instan saat Streamlit mengganti/menambah elemen (kartu baru):
+    // animasi masuk dipasang sebelum frame pertama kartu itu dilukis.
+    var scanQueued = false;
+    function queueScan(){
+      if(scanQueued) return;
+      scanQueued = true;
+      var run = function(){ scanQueued = false; scan(); };
+      if(window.requestAnimationFrame) window.requestAnimationFrame(run);
+      else window.setTimeout(run, 16);
+    }
+    try{
+      new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true });
+    }catch(err){}
+
     scan();
     stamp();
-    setInterval(scan, 400);
+    setInterval(scan, 350);
     setInterval(stamp, 30000);
+    window.addEventListener('scroll', positionDock, true);
+    window.addEventListener('resize', positionDock);
   }catch(err){ /* UI kit tidak boleh merusak halaman */ }
 })();
 </script>
 <script>
 const $=id=>document.getElementById(id);let files=[],recognition=null, listening=false;const max=3*1024*1024;
 function post(type,extra={}){parent.postMessage({isStreamlitMessage:true,type,...extra},'*')}
-function resize(){post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)})}
+function boxInfo(){try{const r=document.querySelector('.box').getBoundingClientRect();return{top:r.top,height:r.height,left:r.left,width:r.width}}catch(err){return null}}
+function reportBox(){try{const info=boxInfo();if(info&&window.parent&&window.parent!==window)window.parent.__aogiComposerBox=info}catch(err){}}
+function resize(){post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)});reportBox()}
 function status(s){$('status').textContent=s;resize()}
 function syncWrap(){const any=$('attach').classList.contains('open')||$('settings').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any)}
 function closePanels(){$('attach').classList.remove('open');$('settings').classList.remove('open');syncWrap();resize()}
@@ -264,5 +349,8 @@ $('send').onclick=()=>send();$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shif
 document.querySelectorAll('.pill').forEach(b=>b.onclick=()=>{if(b.dataset.send){send({text:b.dataset.send,mode:b.dataset.mode})}else{const t=$('text');t.value=b.dataset.fill;t.focus();t.setSelectionRange(t.value.length,t.value.length)}});
 window.addEventListener('message',e=>{if(e.data.type==='streamlit:render'){const a=e.data.args||{};$('pills').classList.toggle('hidden',a.show_pills===false);resize()}});
 post('streamlit:componentReady',{apiVersion:1});resize();
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v2'){window.parent.__aogiKitInjected='v2';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+window.addEventListener('resize',reportBox);
+setInterval(reportBox,600);
+try{if(window.ResizeObserver){const ro=new ResizeObserver(reportBox);ro.observe(document.querySelector('.wrap'));ro.observe(document.querySelector('.box'))}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v3'){window.parent.__aogiKitInjected='v3';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>

@@ -74,9 +74,21 @@ def test_build_mode_uses_target_and_file_context(monkeypatch):
     assert not app.exception
     # Build kini lewat kartu interaksi — proyek belum dibuat sampai kartu selesai.
     assert "project" not in captured
+
+    def dock_markdown(apptest):
+        # Blok <style> juga memuat teks ".aogi-card-dock", jadi patokannya class
+        # lengkap dock kartu (bukan dock fase thinking).
+        marker = 'class="aogi-card-dock aogi-card-dock--card"'
+        return [item.value for item in apptest.markdown if marker in item.value]
+
     # Kartu tampil sebagai dock mengambang di atas kolom chat, BUKAN pesan chat.
-    overlay = app.session_state["aogi_card_overlay"]
-    assert 'data-step="format"' in overlay["html"]
+    wizard = app.session_state["aogi_wizard"]
+    assert wizard["step"] == "format"
+    dock = dock_markdown(app)[-1]
+    assert 'data-step="format"' in dock
+    assert 'data-aogi-card="' in dock  # token animasi masuk
+    # Posisi inline: kartu tidak boleh jatuh ke dalam alur kolom chat.
+    assert "position:fixed" in dock and "data-aogi-dock" in dock
     assert all(not message.get("card") for message in app.session_state["aogi_messages"])
     cards = [
         {"step": "format", "value": "webapp"},
@@ -85,16 +97,25 @@ def test_build_mode_uses_target_and_file_context(monkeypatch):
         {"step": "backend", "value": "local"},
     ]
     next_steps = ["stack", "features", "backend", None]
+    token = wizard["card_token"]
     for index, card in enumerate(cards, start=1):
         app.session_state["aogx_composer"] = {"id": f"card-{index}", "files": [], "card": card}
         app.run()
         assert not app.exception
         expected = next_steps[index - 1]
-        current = app.session_state.get("aogi_card_overlay")
+        current = app.session_state.get("aogi_wizard")
         if expected is None:
             assert current is None  # wizard selesai → dock diturunkan
-        else:
-            assert current is not None and f'data-step="{expected}"' in current["html"]
+            assert not dock_markdown(app)
+            continue
+        # Kartu langkah berikutnya WAJIB tampil (bug: kartu kedua tidak muncul),
+        # dengan token baru supaya Streamlit membuat elemen (dan animasi) baru.
+        assert current is not None and current["step"] == expected
+        assert current["card_token"] != token
+        token = current["card_token"]
+        docks = dock_markdown(app)
+        assert docks and f'data-step="{expected}"' in docks[-1]
+        assert token in docks[-1]
     # Preselect format == pilihan pengguna → target eksplisit (react) dipertahankan.
     assert captured["project"].target == "react"
     instruction = captured["project"].instruction
@@ -194,12 +215,71 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "parent.__aogiKitInjected" in composer
     assert "if(window.__aogiKitInjected" not in composer  # composer tidak membaca guard kit
     # Guard kit harus versi-bernilai (menyembuhkan halaman yang masih stale).
-    assert "if(window.__aogiChatUi === 'v2') return;" in composer
-    assert "window.__aogiChatUi = 'v2';" in composer
+    assert "if(window.__aogiChatUi === 'v3') return;" in composer
+    assert "window.__aogiChatUi = 'v3';" in composer
     # Kontrak pembacaan kit terhadap markup kartu (lihat tests/js/kit_harness.js).
     assert "aogiCardSend" in composer
     assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
     assert "closest('[data-act]')" in composer
+    # Animasi masuk dikendalikan JS per token kartu, bukan atribut sekali-pakai
+    # (atribut lama bisa hilang sebelum animasi jalan → kartu kedua tak muncul).
+    assert "data-aogi-card" in composer
+    assert "aogi-dock-in" in composer
+    # Debu rontok ke bawah saat kartu dijawab.
+    assert "aogi-dust-layer" in composer
+    assert "--fall" in composer
+    # Komposer melaporkan posisi kotak input (bukan kontainer komponen) ke kit.
+    assert "__aogiComposerBox" in composer
+    assert "stElementContainer" not in composer
+
+
+def test_thinking_phase_hides_hero_before_card_dock(monkeypatch):
+    """Bug: logo + judul masih tampil saat 'Thinking…' menimpanya.
+
+    Jeda thinking dulu berjalan di run yang sama dengan render hero, sehingga
+    loader melayang di atas logo & judul. Sekarang fase thinking punya run
+    sendiri: hero tidak dirender selama loader tampil.
+    """
+    import streamlit as st
+
+    # app.py memanggil st.set_page_config di awal setiap script run, jadi bisa
+    # dipakai sebagai penanda batas run untuk memeriksa "run yang sama".
+    runs: list[list[str]] = []
+    original_markdown = st.markdown
+    original_config = st.set_page_config
+
+    def config_spy(*args: object, **kwargs: object) -> object:
+        runs.append([])
+        return original_config(*args, **kwargs)
+
+    def markdown_spy(body: object, *args: object, **kwargs: object) -> object:
+        if isinstance(body, str) and runs:
+            runs[-1].append(body)
+        return original_markdown(body, *args, **kwargs)
+
+    monkeypatch.setattr(st, "set_page_config", config_spy)
+    monkeypatch.setattr(st, "markdown", markdown_spy)
+
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogi_think_seconds"] = 0.05  # fase thinking tetap berjalan
+    app.session_state["aogx_composer"] = submission(
+        "Dashboard untuk toko kelontong", mode="build", target="react", id="think"
+    )
+    app.run()
+    assert not app.exception
+
+    hero_mark = "Want to build an app or design something today?"
+    think_mark = 'class="aogi-card-dock aogi-card-dock--think"'
+    hero_runs = [index for index, run in enumerate(runs) if any(hero_mark in body for body in run)]
+    think_runs = [index for index, run in enumerate(runs) if any(think_mark in body for body in run)]
+    assert hero_runs, "hero tampil saat layar belum punya pesan"
+    assert think_runs, "fase thinking harus tampil sebagai dock"
+    # Bug: hero (logo + judul) masih dirender pada run yang sama dengan loader.
+    assert not (set(hero_runs) & set(think_runs))
+    # Sesudah fase thinking, kartu pertama menggantikan loader.
+    assert "aogi_think" not in app.session_state
+    assert app.session_state["aogi_wizard"]["step"] == "format"
+    assert not any('aogi-card-dock--think"' in item.value for item in app.markdown)
 
 
 def test_card_messages_render_as_html_not_raw_text(monkeypatch):

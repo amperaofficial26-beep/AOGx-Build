@@ -544,21 +544,19 @@ def _freeze_card(wizard: dict[str, Any]) -> None:
 
 def _cancel_wizard() -> None:
     wizard = st.session_state.pop("aogi_wizard", None)
-    st.session_state.pop("aogi_card_overlay", None)
+    st.session_state.pop("aogi_think", None)
     if isinstance(wizard, dict):
         _freeze_card(wizard)
 
 
-def _set_card_overlay(step: str) -> None:
-    """Tampilkan kartu wizard sebagai dock mengambang di atas kolom chat input.
+def _new_card_token() -> str:
+    """Token unik per kartu: membuat elemen Streamlit (dan animasi) benar-benar baru.
 
-    Kartu TIDAK masuk kolom chat (bukan pesan) — muncul dari belakang composer
-    dengan animasi, lalu rontok jadi debu saat dijawab (lihat kit composer).
+    Tanpa token, ``st.markdown`` kartu berikutnya memakai elemen DOM yang sama
+    dengan kartu sebelumnya; animasi masuk tidak dijalankan ulang dan kartu
+    kedua bisa tampil kosong/tidak muncul sama sekali.
     """
-    wizard = st.session_state.get("aogi_wizard")
-    if not isinstance(wizard, dict) or not step:
-        return
-    st.session_state["aogi_card_overlay"] = {"html": card_html(step, wizard), "enter": True}
+    return uuid.uuid4().hex[:10]
 
 
 def _advance_wizard(new_step: str) -> None:
@@ -567,7 +565,7 @@ def _advance_wizard(new_step: str) -> None:
         return
     _freeze_card(wizard)
     wizard["step"] = new_step
-    _set_card_overlay(new_step)
+    wizard["card_token"] = _new_card_token()
 
 
 def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: bool) -> None:
@@ -576,6 +574,7 @@ def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: 
     features = extract_features(instruction)
     st.session_state["aogi_wizard"] = {
         "step": "format",
+        "card_token": _new_card_token(),
         "instruction": instruction,
         "target": target,
         "preselect": preselect,
@@ -585,7 +584,6 @@ def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: 
         "unreadable": unreadable,
         "truncated": truncated,
     }
-    _set_card_overlay("format")
 
 
 def enrich_wizard_instruction(instruction: str, wizard: dict[str, Any]) -> str:
@@ -645,7 +643,6 @@ def _finalize_wizard(*, skip: bool) -> None:
         return
     _freeze_card(wizard)
     st.session_state.pop("aogi_wizard", None)
-    st.session_state.pop("aogi_card_overlay", None)
     answers = wizard.get("answers") or {}
     instruction = str(wizard.get("instruction") or "")
     target = str(wizard.get("target") or "static-web")
@@ -660,6 +657,83 @@ def _finalize_wizard(*, skip: bool) -> None:
         unreadable=bool(wizard.get("unreadable")),
         truncated=bool(wizard.get("truncated")),
     )
+
+
+# ---------------------------------------------------------------------------
+# Dock mengambang di atas kolom chat input (fase thinking + kartu interaksi)
+# ---------------------------------------------------------------------------
+# Kartu TIDAK masuk kolom chat (bukan pesan) — ia melayang tepat di atas kolom
+# input, naik dari balik composer dengan animasi, lalu rontok jadi debu saat
+# dijawab (lihat kit composer di aogx_build/composer/index.html). Posisi
+# akhirnya dihitung kit dari posisi kotak input yang sebenarnya, bukan dari
+# kontainer komponen (kontainer itu punya padding 124px di atas kotaknya).
+DOCK_DEFAULT_BOTTOM = 178  # fallback CSS; kit menghitung ulang dari kotak input
+THINK_DOCK_KEY = "aogi_think_dock"
+
+
+def _dock_html(inner: str, *, token: str, kind: str) -> str:
+    """Bungkus isi dock dengan posisi fixed inline (tahan CSS yang tertimpa)."""
+    return (
+        f'<div class="aogi-card-dock {kind}" data-aogi-dock data-aogi-card="{escape(token)}"'
+        f' style="position:fixed;left:50%;bottom:{DOCK_DEFAULT_BOTTOM}px;'
+        f'width:min(710px,calc(100vw - 32px));z-index:998">{inner}</div>'
+    )
+
+
+def render_card_dock() -> None:
+    """Render kartu wizard aktif sebagai dock mengambang.
+
+    Kartu dibaca langsung dari ``aogi_wizard`` (bukan dari salinan HTML di
+    session state) supaya tidak mungkin basi: setiap langkah wizard pasti punya
+    kartu, dan ``card_token`` baru memaksa Streamlit membuat elemen baru —
+    sehingga kartu kedua dan seterusnya selalu tampil beserta animasinya.
+    """
+    wizard = st.session_state.get("aogi_wizard")
+    if not isinstance(wizard, dict):
+        return
+    step = str(wizard.get("step") or "")
+    inner = card_html(step, wizard)
+    if not inner:
+        return
+    token = str(wizard.get("card_token") or step)
+    with st.container(key=f"aogi_card_{token}"):
+        st.markdown(
+            _dock_html(inner, token=token, kind="aogi-card-dock--card"),
+            unsafe_allow_html=True,
+        )
+
+
+def render_thinking_dock(phase: dict[str, Any]) -> None:
+    """Tampilkan 'Thinking…' di dock, tunggu sisa jeda, lalu mulai kartu.
+
+    Fase ini sengaja berjalan di script run terpisah (``handle_prompt`` hanya
+    menyimpan state + ``st.rerun()``). Dulu jeda thinking terjadi di run yang
+    sama dengan render hero, jadi logo + judul masih tampil dan tertimpa
+    loader. Sekarang hero tidak dirender sama sekali selama fase ini.
+    """
+    started = float(phase.get("started") or 0.0)
+    seconds = max(0.0, float(phase.get("seconds") or 0.0))
+    remaining = max(0.0, seconds - (time.monotonic() - started))
+    token = str(phase.get("token") or "thinking")
+    with st.container(key=THINK_DOCK_KEY):
+        st.markdown(
+            _dock_html(
+                loader_html("Thinking", "Menganalisis permintaan Anda…"),
+                token=token,
+                kind="aogi-card-dock--think",
+            ),
+            unsafe_allow_html=True,
+        )
+    if remaining > 0:
+        time.sleep(min(remaining, 30.0))
+    st.session_state.pop("aogi_think", None)
+    start_wizard(
+        str(phase.get("instruction") or ""),
+        str(phase.get("target") or "static-web"),
+        unreadable=bool(phase.get("unreadable")),
+        truncated=bool(phase.get("truncated")),
+    )
+    st.rerun()
 
 
 def handle_card_response(card: dict[str, Any]) -> None:
@@ -732,7 +806,7 @@ def handle_prompt(
     if regen:
         # Generate ulang: pakai ulang pesan user terakhir, ganti jawaban assistant.
         st.session_state.pop("aogi_wizard", None)  # wizard kartu ikut terhapus
-        st.session_state.pop("aogi_card_overlay", None)
+        st.session_state.pop("aogi_think", None)
         messages = st.session_state["aogi_messages"]
         index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
         if index is None:
@@ -810,24 +884,33 @@ def handle_prompt(
         append_message("assistant", "Jelaskan instruksinya sedikit lebih detail, minimal 10 karakter.")
         st.rerun()
 
-    # Alur kartu: thinking dulu (default 3 detik) — kartu muncul dari belakang
-    # kolom chat input lewat dock, bukan sebagai pesan di kolom chat.
-    think_seconds = float(st.session_state.get("aogi_think_seconds", 3.0))
+    # Alur kartu: thinking dulu (default 3 detik), baru kartu muncul dari balik
+    # kolom chat input lewat dock. Jeda thinking dipindah ke run berikutnya
+    # supaya hero (logo + judul) sudah tidak dirender saat loader tampil —
+    # dulu loader menimpa logo & judul karena keduanya ada di run yang sama.
+    think_seconds = max(0.0, float(st.session_state.get("aogi_think_seconds", 3.0)))
+    truncated = any(item.get("truncated") for item in attachments)
     if think_seconds > 0:
-        think_ph = st.empty()
-        think_ph.markdown(
-            f'<div class="aogi-card-dock" data-aogi-dock>{loader_html("Thinking", "Menganalisis permintaan Anda…")}</div>',
-            unsafe_allow_html=True,
-        )
-        time.sleep(think_seconds)
-        think_ph.empty()
-    start_wizard(
-        instruction,
-        target,
-        unreadable=unreadable,
-        truncated=any(item.get("truncated") for item in attachments),
-    )
+        st.session_state["aogi_think"] = {
+            "instruction": instruction,
+            "target": target,
+            "unreadable": unreadable,
+            "truncated": truncated,
+            "started": time.monotonic(),
+            "seconds": think_seconds,
+            "token": _new_card_token(),
+        }
+    else:
+        start_wizard(instruction, target, unreadable=unreadable, truncated=truncated)
     st.rerun()
+
+
+def pending_submission() -> dict[str, Any] | None:
+    """Nilai komposer yang belum diproses pada run ini."""
+    value = st.session_state.get("aogx_composer")
+    if isinstance(value, dict) and value.get("id") != st.session_state.get("aogx_last_submission"):
+        return value
+    return None
 
 
 def main() -> None:
@@ -837,6 +920,12 @@ def main() -> None:
         return  # Dashboard, Task, Support, dan Settings sengaja dikosongkan dulu
     if st.session_state["aogi_messages"]:
         render_messages()
+    elif (
+        pending_submission() is not None
+        or isinstance(st.session_state.get("aogi_think"), dict)
+        or isinstance(st.session_state.get("aogi_wizard"), dict)
+    ):
+        pass  # pesan baru / fase thinking / kartu: hero (logo + judul) disembunyikan
     else:
         render_hero()
 
@@ -863,17 +952,17 @@ def main() -> None:
             st.session_state["aogi_notified_projects"] = notified
             st.rerun()
 
-    # Dock kartu interaksi: melayang di belakang (di atas) kolom chat input.
-    overlay = st.session_state.get("aogi_card_overlay")
-    if isinstance(overlay, dict) and overlay.get("html"):
-        enter = ' data-aogi-enter="1"' if overlay.get("enter") else ""
-        st.markdown(
-            f'<div class="aogi-card-dock" data-aogi-dock{enter}>{overlay["html"]}</div>',
-            unsafe_allow_html=True,
-        )
-        overlay["enter"] = False  # animasi masuk hanya sekali per kartu
-
+    # Kolom chat input digambar lebih dulu: fase thinking di bawah ini memblokir
+    # run lalu `st.rerun()`, jadi komponen input harus sudah dikirim ke browser.
     submission = composer(key="aogx_composer", show_pills=not st.session_state["aogi_messages"])
+
+    # Dock mengambang: fase thinking lalu kartu interaksi — keduanya di atas
+    # kolom chat input (fixed), bukan pesan di dalam kolom chat.
+    thinking = st.session_state.get("aogi_think")
+    if isinstance(thinking, dict):
+        render_thinking_dock(thinking)  # berakhir dengan st.rerun()
+    render_card_dock()
+
     if isinstance(submission, dict) and submission.get("id") != st.session_state.get("aogx_last_submission"):
         st.session_state["aogx_last_submission"] = submission.get("id")
         if isinstance(submission.get("card"), dict):

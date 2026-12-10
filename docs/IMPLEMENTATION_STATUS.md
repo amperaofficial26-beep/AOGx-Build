@@ -22,9 +22,10 @@
 - [x] Preview server & endpoint preview — pengguna menjalankan aplikasi sendiri setelah unduh ZIP
 - [x] Eksekusi install/test/build/smoke oleh Testing Engineer — diganti analisis kode murni
 
-## Bukti verifikasi terakhir (9 Desember 2026)
+## Bukti verifikasi terakhir (10 Desember 2026)
 
-- 42 automated tests lulus; Ruff `check`, Python `compileall`, JavaScript `node --check`, dan `git diff --check` bersih.
+- 53 automated tests lulus; Python `compileall`, JavaScript `node --check`, harness UI-kit (`node tests/js/kit_harness.js`, jsdom), dan `git diff --check` bersih.
+- Tiga bug console kartu interaksi ditutup dengan bukti test: (1) hero (logo + judul) tidak lagi dirender pada run yang sama dengan loader `Thinking` — fase thinking kini punya script run sendiri; (2) posisi dock dihitung dari kotak input asli (bukan tepi kontainer komponen yang punya padding 124px) dan diakhiri animasi kartu rontok + butiran debu; (3) kartu kedua dan seterusnya selalu tampil karena kartu dirender langsung dari state wizard dengan `card_token` baru (elemen DOM baru) plus animasi masuk yang dipasang kit per token.
 - Test end-to-end deterministik mencapai `ready_for_release` dengan bukti kategori `analysis-static`, `ui-static`, dan `feature-static`, dan membuktikan tidak ada record eksekusi (`server-smoke`, `dependency`, `test`, `build`).
 - Health endpoint melaporkan `execution: static-analysis-only`.
 - Dashboard tidak lagi memiliki tombol preview; Release Center hanya menawarkan unduhan source ZIP dengan catatan verifikasi manual.
