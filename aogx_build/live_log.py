@@ -124,6 +124,21 @@ def _file_preview(project_id: str, task_id: str | None, path: str) -> list[str] 
 
 
 STARTED_PATTERN = re.compile(r"^(\w+) mulai: (\w+)")
+GROUP_PATTERN = re.compile(r"^(.+?) mulai: (.+)$")
+ACTIVE_STATUSES = {"running", "paused"}
+
+# Badge inisial per agent (konsisten dengan dashboard) untuk kepala section log.
+AGENT_INITIALS = {
+    "Project Manager": "PM",
+    "Researcher": "RS",
+    "Architect": "AR",
+    "Developer": "DEV",
+    "Integration": "INT",
+    "Code Reviewer": "REV",
+    "Code Analyst": "ANA",
+    "Debugging": "DBG",
+    "Release Manager": "REL",
+}
 
 
 def build_log(project_id: str, limit: int = 1000) -> list[dict[str, Any]]:
@@ -156,28 +171,94 @@ def build_log(project_id: str, limit: int = 1000) -> list[dict[str, Any]]:
     return items
 
 
-def render_log_html(project_id: str, items: list[dict[str, Any]] | None = None) -> str:
+def _section_state(rows: list[tuple[str, str]]) -> str:
+    statuses = {status for _, status in rows}
+    if "error" in statuses:
+        return "error"
+    if "warn" in statuses:
+        return "warn"
+    return "ok"
+
+
+def _initials(label: str) -> str:
+    if label in AGENT_INITIALS:
+        return AGENT_INITIALS[label]
+    parts = [part for part in re.split(r"[\s·]+", label) if part]
+    return "".join(part[0] for part in parts[:3]).upper() or "AI"
+
+
+def render_log_html(
+    project_id: str,
+    items: list[dict[str, Any]] | None = None,
+    fresh_from: int | None = None,
+    animate: str = "reveal",
+) -> str:
+    """Render log sebagai section berkelompok ala editor AI.
+
+    ``fresh_from``: indeks item absolut; baris dengan indeks >= nilai itu mendapat
+    kelas ``new`` dan tampil dengan animasi fade-blur (baris lama tidak berkedip).
+    ``animate``: ``reveal`` (entrance bertahap saat pertama muncul) atau ``static``
+    (tanpa animasi kontainer — dipakai saat konten tidak berubah agar tidak berulang).
+    """
     items = build_log(project_id) if items is None else items
     hidden = max(0, len(items) - MAX_LOG_ITEMS)
     visible = items[hidden:]
     preview_ids = {index for index, item in enumerate(visible) if item["kind"] == "file"}
     preview_ids = set(sorted(preview_ids)[-PREVIEWED_FILES:])
-    rows: list[str] = []
-    if hidden:
-        rows.append(f'<div class="aogi-text">… {hidden} langkah sebelumnya</div>')
+    project_row = db.fetch_one("SELECT status FROM projects WHERE id = ?", (project_id,))
+    project_active = bool(project_row and project_row["status"] in ACTIVE_STATUSES)
+
+    sections: list[dict[str, Any]] = [{"title": None, "lead": None, "rows": []}]
     for index, item in enumerate(visible):
+        absolute = hidden + index
+        is_new = fresh_from is not None and absolute >= fresh_from
         kind = item["kind"]
+        status = item.get("status", "ok")
         if kind == "text":
-            rows.append(f'<div class="aogi-text">{escape(item["text"])}</div>')
+            match = GROUP_PATTERN.match(item["text"])
+            if match:
+                sections.append({"title": f"{match.group(1)} · {match.group(2)}", "lead": match.group(1), "rows": []})
+                continue
+            cls = "aogi-text new" if is_new else "aogi-text"
+            sections[-1]["rows"].append((f'<div class="{cls}">{escape(item["text"])}</div>', status))
         elif kind == "step":
-            rows.append(f'<div class="aogi-step {item["status"]}"><span class="aogi-mark"></span><span>{escape(item["text"])}</span></div>')
+            cls = f"aogi-step {status}" + (" new" if is_new else "")
+            row = f'<div class="{cls}"><span class="aogi-mark"></span><span>{escape(item["text"])}</span></div>'
+            sections[-1]["rows"].append((row, status))
         else:
-            rows.append(
-                f'<div class="aogi-step file {item["status"]}"><span class="aogi-mark"></span>'
+            cls = f"aogi-step file {status}" + (" new" if is_new else "")
+            row = (
+                f'<div class="{cls}"><span class="aogi-mark"></span>'
                 f'<span class="aogi-verb">{escape(item["verb"])}</span><code>{escape(item["path"])}</code></div>'
             )
+            sections[-1]["rows"].append((row, status))
             lines = _file_preview(project_id, item.get("task_id"), item["path"]) if index in preview_ids else None
             if lines:
                 body = "".join(f'<div class="l"><b>+</b>{escape(line) or "&nbsp;"}</div>' for line in lines)
-                rows.append(f'<div class="aogi-code">{body}</div>')
-    return f'<div class="aogi-log">{"".join(rows)}</div>'
+                sections[-1]["rows"].append((f'<div class="aogi-code">{body}</div>', status))
+
+    blocks: list[str] = []
+    if hidden:
+        blocks.append(f'<div class="aogi-text">… {hidden} langkah sebelumnya</div>')
+    last_section = next((sec for sec in reversed(sections) if sec["title"] is not None and sec["rows"]), None)
+    group_index = 0
+    for section in sections:
+        rows = section["rows"]
+        if section["title"] is None:
+            if rows:
+                blocks.append(f'<div class="aogi-intro">{"".join(html for html, _ in rows)}</div>')
+            continue
+        state = _section_state(rows)
+        if state == "ok" and project_active and section is last_section:
+            state = "run"
+        delay = min(group_index * 0.07, 0.7)
+        group_index += 1
+        body = f'<div class="aogi-group-body">{"".join(html for html, _ in rows)}</div>' if rows else ""
+        blocks.append(
+            f'<details class="aogi-group {state}" open style="animation-delay:{delay:.2f}s">'
+            f'<summary><span class="aogi-avatar">{escape(_initials(section["lead"] or ""))}</span>'
+            f'<span class="aogi-group-title">{escape(section["title"])}</span>'
+            f'<span class="aogi-group-state {state}"></span></summary>'
+            f"{body}</details>"
+        )
+    return f'<div class="aogi-log {escape(animate)}">{"".join(blocks)}</div>'

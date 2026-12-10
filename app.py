@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import time
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,12 @@ from aogx_build.api.routes import (
     project_tasks,
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
-from aogx_build.live_log import current_activity, loader_html, render_log_html
+from aogx_build.live_log import (
+    build_log,
+    current_activity,
+    loader_html,
+    render_log_html,
+)
 from aogx_build.live_log import load_css as load_live_log_css
 from aogx_build.schemas import ProjectCreate
 from aogx_build.sidebar import render_sidebar
@@ -150,6 +156,10 @@ def project_status_text(project_id: str) -> str:
     return "\n".join(lines)
 
 
+# Durasi loading sebelum teks log pertama kali muncul (detik).
+LOG_REVEAL_DELAY = 7.0
+
+
 @st.fragment(run_every=2)
 def render_live_status(project_id: str) -> None:
     try:
@@ -162,6 +172,14 @@ def render_live_status(project_id: str) -> None:
 
     completed = sum(task.get("status") == "succeeded" for task in tasks)
     with st.chat_message("assistant"):
+        # Sebelum teks apa pun muncul: tampilkan loading dulu ±7 detik.
+        reveal_key = f"aogi_log_reveal_{project_id}_{project.get('run_id')}"
+        now = time.monotonic()
+        first_seen = st.session_state.setdefault(reveal_key, now)
+        if now - first_seen < LOG_REVEAL_DELAY:
+            st.markdown(loader_html("Loading", "Menyiapkan log build…"), unsafe_allow_html=True)
+            return
+
         st.markdown(f"**{project['name']}**")
         st.progress(int(project.get("progress") or 0) / 100)
         st.caption(
@@ -171,7 +189,18 @@ def render_live_status(project_id: str) -> None:
         if project["status"] in RUNNING_STATUSES:
             verb, detail = current_activity(tasks)
             st.markdown(loader_html(verb, detail), unsafe_allow_html=True)
-        st.markdown(render_log_html(project_id), unsafe_allow_html=True)
+        # Konten baru tampil fade-blur; konten lama tidak dianimasikan ulang.
+        items = build_log(project_id)
+        sig_key = f"aogi_log_sig_{project_id}_{project.get('run_id')}"
+        previous = st.session_state.get(sig_key)
+        if previous is None:
+            animate, fresh_from = "reveal", None
+        elif previous != len(items):
+            animate, fresh_from = "static", previous
+        else:
+            animate, fresh_from = "static", None
+        st.session_state[sig_key] = len(items)
+        st.markdown(render_log_html(project_id, items=items, fresh_from=fresh_from, animate=animate), unsafe_allow_html=True)
         if project["status"] in RUNNING_STATUSES and (notices := environment_notices()):
             st.caption(" ".join(notices))
         if project.get("error"):
