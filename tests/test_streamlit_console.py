@@ -108,3 +108,19 @@ def test_regenerate_reuses_last_user_message():
     assert not app.exception
     roles = [m["role"] for m in app.session_state["aogi_messages"]]
     assert roles == ["user", "assistant"]  # tidak ada pesan user duplikat
+
+
+def test_write_panel_html_streams_lines_then_closes():
+    from aogx_build.chat_ui import write_panel_html
+
+    result = write_panel_html("app.py", ["def hi():", "", "<script>x</script>"])
+    assert result is not None
+    html, duration = result
+    assert "\n" not in html  # satu baris agar aman dirender st.markdown
+    assert "--aogi-write-dur:" in html
+    assert "app.py" in html  # logo loading + nama file di kepala panel
+    assert html.count("aogi-write-line") == 3
+    assert "animation-delay:0.00s" in html and "animation-delay:0.20s" in html
+    assert "&lt;script&gt;" in html and "<script>" not in html  # konten di-escape
+    assert duration >= 2.4
+    assert write_panel_html("app.py", []) is None

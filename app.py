@@ -22,7 +22,9 @@ from aogx_build.api.routes import (
     project_tasks,
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
+from aogx_build.chat_ui import write_panel_html
 from aogx_build.live_log import (
+    _file_preview,
     build_log,
     current_activity,
     loader_html,
@@ -60,9 +62,9 @@ TARGET_LABELS = {
 }
 RUNNING_STATUSES = {"running", "paused", "cancelling", "stopping"}
 
-# Jarak antar proses build: tiap langkah log muncul bergiliran tiap 7 detik,
+# Jarak antar proses build: tiap langkah log muncul bergiliran tiap 4 detik,
 # dengan label tahap (Thinking, Writing, …) di sela menunggu.
-PROCESS_GAP = 7.0
+PROCESS_GAP = 4.0
 BUILD_STAGES = ["Thinking", "Writing", "Analyzing", "Reviewing", "Fixing", "Validating"]
 
 CODE_EXTS = {
@@ -355,7 +357,7 @@ def render_live_status(project_id: str) -> None:
             f"{completed}/{len(tasks)} task selesai"
         )
 
-        # Proses build tampil satu per satu: jarak 7 detik antar langkah,
+        # Proses build tampil satu per satu: jarak 4 detik antar langkah,
         # dengan label tahap (Thinking, Writing, …) saat menunggu.
         items = build_log(project_id)
         pace_key = f"aogi_log_pace_{project_id}_{project.get('run_id')}"
@@ -372,19 +374,8 @@ def render_live_status(project_id: str) -> None:
         visible = items[:shown]
         pending = max(0, len(items) - shown)
 
-        if project["status"] in RUNNING_STATUSES:
-            if pending:
-                stage = BUILD_STAGES[int((now - pace["origin"]) // PROCESS_GAP) % len(BUILD_STAGES)]
-                st.markdown(
-                    loader_html(stage, f"Proses berikutnya dalam ±{int(PROCESS_GAP)} detik…"),
-                    unsafe_allow_html=True,
-                )
-            else:
-                verb, detail = current_activity(tasks)
-                st.markdown(loader_html(verb, detail), unsafe_allow_html=True)
-
         # Konten baru tampil fade-blur; konten lama tidak dianimasikan ulang.
-        sig_key = f"aogi_log_sig_{project_id}_{project.get('run_id')}"
+        sig_key = f"aogi_log_sig_v2_{project_id}_{project.get('run_id')}"
         previous = st.session_state.get(sig_key)
         if previous is None:
             animate, fresh_from = "reveal", None
@@ -399,6 +390,40 @@ def render_live_status(project_id: str) -> None:
         )
         if pending:
             st.caption(f"Menampilkan langkah {shown} dari {len(items)}…")
+
+        # Panel live penulisan file: saat sebuah baris file baru tereveal,
+        # tampilkan isinya baris per baris (fade) lalu panel menutup sendiri.
+        write_key = f"aogi_write_{project_id}_{project.get('run_id')}"
+        demo = st.session_state.get(write_key)
+        if demo is not None:
+            if now < float(demo["until"]):
+                st.markdown(str(demo["html"]), unsafe_allow_html=True)
+            else:
+                st.session_state.pop(write_key, None)
+                demo = None
+        if demo is None and previous is not None and shown > previous and shown >= 1:
+            last_item = items[shown - 1]
+            if last_item.get("kind") == "file":
+                preview = _file_preview(
+                    project_id, last_item.get("task_id"), str(last_item.get("path") or "")
+                )
+                panel = write_panel_html(str(last_item.get("path") or ""), preview or [])
+                if panel:
+                    html, duration = panel
+                    st.session_state[write_key] = {"html": html, "until": now + duration}
+                    st.markdown(html, unsafe_allow_html=True)
+
+        # Logo loading tetap tampil di bawah selama proses berjalan,
+        # supaya area bawah tidak kosong.
+        if pending:
+            stage = BUILD_STAGES[int((now - pace["origin"]) // PROCESS_GAP) % len(BUILD_STAGES)]
+            st.markdown(
+                loader_html(stage, f"Proses berikutnya dalam ±{int(PROCESS_GAP)} detik…"),
+                unsafe_allow_html=True,
+            )
+        elif project["status"] in RUNNING_STATUSES:
+            verb, detail = current_activity(tasks)
+            st.markdown(loader_html(verb, detail), unsafe_allow_html=True)
 
         if project["status"] in RUNNING_STATUSES and (notices := environment_notices()):
             st.caption(" ".join(notices))
