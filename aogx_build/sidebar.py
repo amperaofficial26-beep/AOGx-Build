@@ -64,6 +64,14 @@ def _css(open_: bool) -> str:
 .st-key-aogx_nav_toggle{{margin-top:auto}}
 .st-key-aogx_nav_toggle button{{color:#8d8ea0}}
 [data-testid="stElementContainer"]:has(iframe[title$="aogx_composer"]){{left:calc(50% + var(--sbw)/2)!important;width:min(710px,calc(100vw - var(--sbw) - 32px))!important}}
+/* Saat kartu/loader melayang di atas kolom input, area padding transparan
+   komposer (124px di atas kotak input) dipotong: iframe tetap menangkap semua
+   klik di rect-nya walau latarnya bening, sehingga tombol kartu di area itu
+   tidak pernah bisa diklik. clip-path memotong gambar sekaligus hit-test, jadi
+   klik tembus ke kartu. Area itu dibiarkan utuh saat tidak ada dock atau saat
+   panel lampiran/pengaturan komposer sedang terbuka. */
+html.aogi-dock-open:not(.aogi-composer-panel) [data-testid="stElementContainer"]:has(iframe[title$="aogx_composer"]),
+html.aogi-dock-open:not(.aogi-composer-panel) [data-testid="stElementContainer"]:has(iframe[title$="aogx_composer"]) iframe{{clip-path:inset(var(--aogi-composer-padtop,124px) 0 0 0)}}
 @media(max-width:{BREAKPOINT_COLLAPSED}px){{.st-key-aogx_nav_toggle{{display:none!important}}}}
 """
     collapsed = _collapsed_rules()

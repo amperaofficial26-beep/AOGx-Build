@@ -115,7 +115,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function main() {
   await sleep(80); // beri waktu kit menyuntik + scan pertama
 
-  check("kit injected (flag v3)", win.__aogiChatUi === "v3", "flag=" + win.__aogiChatUi);
+  check("kit injected (flag v4)", win.__aogiChatUi === "v4", "flag=" + win.__aogiChatUi);
   check("composer bridge registered", !!(win.__aogiComposer && typeof win.__aogiComposer.card === "function"));
 
   // 1) Posisi dock: menempel kotak input, bukan tepi kontainer komponen.
@@ -126,6 +126,21 @@ async function main() {
   check("dock sejajar tengah komposer", dockEl.style.left === "655px", "left=" + dockEl.style.left);
   check("dock selebar komposer", dockEl.style.width === "710px", "width=" + dockEl.style.width);
   check("animasi masuk dipasang JS", dockEl.classList.contains("aogi-dock-in"));
+  // Area padding transparan komposer harus dipotong saat ada kartu, kalau tidak
+  // iframe menelan klik tombol kartu (bug "Konfirmasi format tidak bisa diklik").
+  check("halaman induk ditandai dock terbuka", win.document.documentElement.classList.contains("aogi-dock-open"));
+  check(
+    "tinggi padding komposer dilaporkan",
+    win.document.documentElement.style.getPropertyValue("--aogi-composer-padtop") === "124px",
+    "var=" + win.document.documentElement.style.getPropertyValue("--aogi-composer-padtop")
+  );
+
+  // Panel lampiran/pengaturan membuka area padding itu lagi.
+  const plus = idoc.getElementById("plus");
+  plus.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  check("panel terbuka -> clip dilepas", win.document.documentElement.classList.contains("aogi-composer-panel"));
+  plus.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  check("panel tertutup -> clip aktif lagi", !win.document.documentElement.classList.contains("aogi-composer-panel"));
 
   // 2) Kartu kedua: token baru → dock harus beranimasi masuk lagi.
   dockEl.classList.remove("aogi-dock-in");
@@ -188,7 +203,41 @@ async function main() {
   const prioPayload = sent.map(parseVal).find((p) => p.card && p.card.step === "features");
   check("prio payload langsung terkirim", !!(prioPayload && prioPayload.card.priority === "wajib"), JSON.stringify(prioPayload));
 
-  // 6) Kartu terjawab (done) harus no-op.
+  // 6) Kasus pengguna: kartu format SUDAH terpilih (preselect server-side) dan
+  //    tombol Konfirmasi langsung diklik tanpa memilih opsi dulu. Payload wajib
+  //    membawa value opsi yang terpilih, bukan undefined.
+  const preDock = doc.createElement("div");
+  preDock.className = "aogi-card-dock aogi-card-dock--card";
+  preDock.setAttribute("data-aogi-dock", "");
+  preDock.setAttribute("data-aogi-card", "format-preselect");
+  preDock.innerHTML =
+    `<div class="aogi-card" data-step="format">` +
+    `<div class="aogi-card-grid">` +
+    `<button type="button" class="aogi-card-opt selected" data-step="format" data-value="html">Website HTML</button>` +
+    `<button type="button" class="aogi-card-opt" data-step="format" data-value="webapp">Web Application</button>` +
+    `</div>` + actions("format", true) + `</div>`;
+  doc.body.appendChild(preDock);
+  await sleep(450);
+  const preConfirm = preDock.querySelector(".aogi-card-confirm");
+  check("kartu preselect: tombol konfirmasi aktif", !!preConfirm && !preConfirm.disabled);
+  if (preConfirm) preConfirm.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(750);
+  const prePayload = sent.map(parseVal).find((p) => p.card && p.card.step === "format");
+  check(
+    "preselect terkirim tanpa pilih opsi",
+    !!(prePayload && prePayload.card.value === "html"),
+    JSON.stringify(prePayload)
+  );
+  check("preselect -> kartu rontok", preDock.querySelector(".aogi-card").classList.contains("aogi-shatter"));
+
+  // 7) Dock hilang -> tanda di halaman induk ikut dilepas.
+  doc.querySelectorAll('.aogi-card-dock').forEach((node) => {
+    if (node.parentNode) node.parentNode.removeChild(node);
+  });
+  await sleep(450);
+  check("dock hilang -> tanda dilepas", !win.document.documentElement.classList.contains("aogi-dock-open"));
+
+  // 8) Kartu terjawab (done) harus no-op.
   const before = sent.length;
   const doneCard = doc.createElement("div");
   doneCard.className = "aogi-card done";
