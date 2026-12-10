@@ -1,16 +1,21 @@
 // E2E harness UI-kit komposer (tanpa browser): injeksi iframe komponen → kit
-// menyuntik ke parent → klik kartu → animasi debu + payload postMessage diperiksa.
+// menyuntik ke parent → posisi dock, animasi masuk per token kartu, klik kartu,
+// animasi debu + payload postMessage diperiksa.
 //
-// Menangkap regresi deadlock flag (kartu & tombol mati di browser sementara
-// pytest Python tetap lulus) sekaligus perilaku baru: kartu yang dijawab pecah
-// jadi butiran debu lalu payload menyusul (~700ms). Jalankan manual:
+// Menangkap regresi yang tidak terlihat dari pytest Python:
+//   * deadlock flag kit (kartu & tombol mati di browser),
+//   * kartu kedua tidak muncul karena animasi hanya bergantung atribut
+//     sekali-pakai,
+//   * dock muncul terlalu tinggi karena memakai tepi kontainer komponen,
+//   * debu rontok tidak muncul saat kartu dijawab.
 //
+// Jalankan manual:
 //   npm install jsdom          # sekali saja, di direktori mana pun
 //   node tests/js/kit_harness.js
 //
-// Fixtures kartu di bawah meniru markup chat_ui.py (satu baris, class & data
-// attrs yang sama). Bila kontrak markup kartu berubah, perbarui juga fixture
-// dan assert di test_composer_kit_injection_cannot_deadlock_on_kit_flag.
+// Fixtures kartu meniru markup chat_ui.py (class & data attrs yang sama). Bila
+// kontrak markup kartu berubah, perbarui juga fixture dan assert di
+// test_composer_kit_injection_cannot_deadlock_on_kit_flag.
 "use strict";
 
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -33,6 +38,11 @@ const formatCard =
   `<button type="button" class="aogi-card-opt" data-step="format" data-value="webapp">Web Application</button>` +
   `</div>` + actions("format", false) + `</div>`;
 
+const stackCard =
+  `<div class="aogi-card" data-step="stack">` +
+  `<button type="button" class="aogi-card-li" data-step="stack" data-value="react">React + Vite</button>` +
+  actions("stack", false) + `</div>`;
+
 const featuresCard =
   `<div class="aogi-card" data-step="features">` +
   `<div class="aogi-feat"><div class="aogi-feat-name">Sistem login dan registrasi</div>` +
@@ -47,12 +57,14 @@ const backendCard =
   `<button type="button" class="aogi-card-li" data-step="backend" data-value="local">Local Storage</button>` +
   actions("backend", false) + `</div>`;
 
+const dock = (token, card) =>
+  `<div class="aogi-card-dock aogi-card-dock--card" data-aogi-dock data-aogi-card="${token}"` +
+  ` style="position:fixed;left:50%;bottom:178px;width:min(710px,calc(100vw - 32px));z-index:998">${card}</div>`;
+
 const parentHtml = `<!DOCTYPE html><html><head></head><body>
 <div class="aogi-msg aogi-reveal" data-testid="stMarkdownContainer">
   <div data-testid="stMarkdown"><p>hai</p></div>
-  <div data-testid="stMarkdown"><div class="aogi-card-dock" data-aogi-dock data-aogi-enter="1">${formatCard}</div></div>
-  <div data-testid="stMarkdown">${featuresCard}</div>
-  <div data-testid="stMarkdown">${backendCard}</div>
+  <div data-testid="stMarkdown">${dock("format-1", formatCard)}</div>
 </div></body></html>`;
 
 const vc = new VirtualConsole();
@@ -66,12 +78,27 @@ const dom = new JSDOM(parentHtml, {
 const win = dom.window;
 const doc = win.document;
 
+const rect = (top, left, width, height) => ({ top, left, width, height, right: left + width, bottom: top + height, x: left, y: top });
+
 // Iframe komponen: Streamlit memuat index.html komposer ke dalam iframe.
+// Kontainer komponen di halaman asli jauh lebih tinggi dari kotak input (ada
+// padding 124px untuk panel lampiran) — inilah sumber bug "kartu terlalu tinggi".
 const iframe = doc.createElement("iframe");
 iframe.setAttribute("data-testid", "stCustomComponentV1");
-doc.body.appendChild(iframe);
+iframe.setAttribute("title", "aogx_composer");
+iframe.getBoundingClientRect = () => rect(400, 300, 710, 276);
+const container = doc.createElement("div");
+container.setAttribute("data-testid", "stElementContainer");
+container.appendChild(iframe);
+doc.body.appendChild(container);
+
 const idoc = iframe.contentDocument;
 idoc.open();
+const iwin = idoc.defaultView;
+iwin.Element.prototype.getBoundingClientRect = function () {
+  if (this.classList && this.classList.contains("box")) return rect(124, 0, 710, 146);
+  return rect(0, 0, 710, 276);
+};
 idoc.write(composerHtml);
 idoc.close();
 
@@ -83,66 +110,101 @@ win.addEventListener("message", (e) => {
 });
 const parseVal = (m) => (typeof m.value === "string" ? JSON.parse(m.value || "{}") : m.value || {});
 
-check("kit injected (flag v2)", win.__aogiChatUi === "v2", "flag=" + win.__aogiChatUi);
-check("composer bridge registered", !!(win.__aogiComposer && typeof win.__aogiComposer.card === "function"));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// 1) format: pilih html -> confirm (payload tertunda + debu)
-const opt = doc.querySelector('.aogi-card[data-step="format"] .aogi-card-opt');
-check("opt ditemukan", !!opt);
-let confirmBtn = null;
-if (opt) {
-  opt.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  check("klik opt -> .selected", opt.classList.contains("selected"));
-  confirmBtn = doc.querySelector('.aogi-card[data-step="format"] .aogi-card-confirm');
-  check("confirm enabled", confirmBtn && !confirmBtn.disabled);
-  if (confirmBtn) confirmBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-}
-// 2) fitur: klik prioritas (langsung, tanpa debu)
-const prio = doc.querySelector('.aogi-card[data-step="features"] .aogi-prio[data-value="wajib"]');
-check("prio ditemukan", !!prio);
-if (prio) prio.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-// 3) backend: pilih supabase (visual), lalu Lewati (debu + payload tertunda)
-const bopt = doc.querySelector('.aogi-card[data-step="backend"] .aogi-card-li[data-value="supabase"]');
-check("backend opt ditemukan", !!bopt);
-if (bopt) {
-  bopt.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  check("backend .selected", bopt.classList.contains("selected"));
-}
-const skip = doc.querySelector('.aogi-card[data-step="backend"] .aogi-card-skip');
-check("skip ditemukan", !!skip);
-if (skip) skip.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+async function main() {
+  await sleep(80); // beri waktu kit menyuntik + scan pertama
 
-// Fase visual (±150ms): kartu pecah + debu rontok, payload confirm belum terkirim.
-setTimeout(() => {
-  const cardFormat = doc.querySelector('.aogi-card[data-step="format"]');
-  check("confirm -> .aogi-shatter", !!(cardFormat && cardFormat.classList.contains("aogi-shatter")));
-  check("confirm -> .aogi-sending (guard klik ganda)", !!(cardFormat && cardFormat.classList.contains("aogi-sending")));
+  check("kit injected (flag v3)", win.__aogiChatUi === "v3", "flag=" + win.__aogiChatUi);
+  check("composer bridge registered", !!(win.__aogiComposer && typeof win.__aogiComposer.card === "function"));
+
+  // 1) Posisi dock: menempel kotak input, bukan tepi kontainer komponen.
+  const dockEl = doc.querySelector(".aogi-card-dock");
+  check("dock ditemukan", !!dockEl);
+  const expectBottom = Math.round(win.innerHeight - (400 + 124) + 10) + "px";
+  check("dock menempel kotak input", dockEl.style.bottom === expectBottom, `bottom=${dockEl.style.bottom} harap=${expectBottom}`);
+  check("dock sejajar tengah komposer", dockEl.style.left === "655px", "left=" + dockEl.style.left);
+  check("dock selebar komposer", dockEl.style.width === "710px", "width=" + dockEl.style.width);
+  check("animasi masuk dipasang JS", dockEl.classList.contains("aogi-dock-in"));
+
+  // 2) Kartu kedua: token baru → dock harus beranimasi masuk lagi.
+  dockEl.classList.remove("aogi-dock-in");
+  dockEl.setAttribute("data-aogi-card", "stack-2");
+  dockEl.querySelector(".aogi-card").classList.add("aogi-shatter", "aogi-sending");
+  dockEl.innerHTML = stackCard;
+  await sleep(450);
+  check("kartu kedua beranimasi masuk", dockEl.classList.contains("aogi-dock-in"));
+  check("status rontok kartu lama dibersihkan", !dockEl.querySelector(".aogi-card").className.includes("shatter"));
+
+  // 3) Dock ganda (elemen lama belum dibuang Streamlit) → hanya yang terakhir tampil.
+  const ghost = doc.createElement("div");
+  ghost.className = "aogi-card-dock";
+  ghost.setAttribute("data-aogi-card", "ghost");
+  ghost.innerHTML = formatCard;
+  dockEl.parentNode.insertBefore(ghost, dockEl);
+  await sleep(450);
+  check("dock lama disembunyikan", ghost.style.display === "none", "display=" + ghost.style.display);
+  check("dock aktif tetap tampil", dockEl.style.display !== "none");
+
+  // 4) format: pilih html -> confirm (payload tertunda + debu)
+  const opt = dockEl.querySelector('.aogi-card[data-step="stack"] .aogi-card-li');
+  check("opt ditemukan", !!opt);
+  let confirmBtn = null;
+  if (opt) {
+    opt.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    check("klik opt -> .selected", opt.classList.contains("selected"));
+    confirmBtn = dockEl.querySelector('.aogi-card[data-step="stack"] .aogi-card-confirm');
+    check("confirm enabled", confirmBtn && !confirmBtn.disabled);
+    if (confirmBtn) confirmBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  }
+
+  await sleep(120);
+  const answered = dockEl.querySelector('.aogi-card[data-step="stack"]');
+  check("confirm -> .aogi-shatter", !!(answered && answered.classList.contains("aogi-shatter")));
+  check("confirm -> .aogi-sending (guard klik ganda)", !!(answered && answered.classList.contains("aogi-sending")));
   const layers = doc.querySelectorAll(".aogi-dust-layer");
   check("butiran debu spawn", layers.length >= 1, "layers=" + layers.length);
-  if (layers.length) check("partikel debu ≥20", layers[0].querySelectorAll("span").length >= 20);
-  const prioPayload = sent.map(parseVal).find((p) => p.card && p.card.step === "features");
-  check("prio payload langsung terkirim", prioPayload && prioPayload.card.priority === "wajib", JSON.stringify(prioPayload));
+  if (layers.length) {
+    const parts = layers[0].querySelectorAll("span");
+    check("partikel debu >= 40", parts.length >= 40, "n=" + parts.length);
+    check("partikel punya jarak jatuh", !!(parts[0] && parts[0].style.getPropertyValue("--fall")));
+  }
+  check("payload belum terkirim saat animasi", sent.map(parseVal).every((p) => !(p.card && p.card.step === "stack")));
 
-  // Fase payload (±950ms): confirm & skip menyusul setelah animasi.
-  setTimeout(() => {
-    const payloads = sent.map(parseVal);
-    const fmt = payloads.find((p) => p.card && p.card.step === "format");
-    check("confirm kirim payload format (tertunda)", fmt && fmt.card.value === "html", JSON.stringify(fmt));
-    const sk = payloads.find((p) => p.card && p.card.value === "__skip");
-    check("skip kirim __skip (tertunda)", !!sk, JSON.stringify(sk));
-    // 4) kartu terjawab (done) harus no-op
-    const before = sent.length;
-    const doneCard = doc.createElement("div");
-    doneCard.className = "aogi-card done";
-    doneCard.innerHTML = '<button class="aogi-card-confirm">OK</button>';
-    doc.body.appendChild(doneCard);
-    doneCard.querySelector(".aogi-card-confirm").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    setTimeout(() => {
-      check("kartu done no-op", sent.length === before, `before=${before} after=${sent.length}`);
-      console.log(results.join("\n"));
-      const fails = results.filter((r) => r.startsWith("FAIL"));
-      console.log(fails.length === 0 ? "\nALL PASS" : `\n${fails.length} FAILED`);
-      process.exit(fails.length === 0 ? 0 : 1);
-    }, 40);
-  }, 850);
-}, 150);
+  await sleep(700);
+  const payloads = sent.map(parseVal);
+  const st = payloads.find((p) => p.card && p.card.step === "stack");
+  check("confirm kirim payload stack (tertunda)", !!(st && st.card.value === "react"), JSON.stringify(st));
+
+  // 5) Fitur: klik prioritas langsung terkirim (tanpa debu).
+  const featuresHost = doc.createElement("div");
+  featuresHost.setAttribute("data-testid", "stMarkdown");
+  featuresHost.innerHTML = featuresCard;
+  doc.body.appendChild(featuresHost);
+  const prio = featuresHost.querySelector(".aogi-prio[data-value='wajib']");
+  check("prio ditemukan", !!prio);
+  if (prio) prio.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(60);
+  const prioPayload = sent.map(parseVal).find((p) => p.card && p.card.step === "features");
+  check("prio payload langsung terkirim", !!(prioPayload && prioPayload.card.priority === "wajib"), JSON.stringify(prioPayload));
+
+  // 6) Kartu terjawab (done) harus no-op.
+  const before = sent.length;
+  const doneCard = doc.createElement("div");
+  doneCard.className = "aogi-card done";
+  doneCard.innerHTML = '<button class="aogi-card-confirm">OK</button>';
+  doc.body.appendChild(doneCard);
+  doneCard.querySelector(".aogi-card-confirm").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(60);
+  check("kartu done no-op", sent.length === before, `before=${before} after=${sent.length}`);
+
+  console.log(results.join("\n"));
+  const fails = results.filter((r) => r.startsWith("FAIL"));
+  console.log(fails.length === 0 ? "\nALL PASS" : `\n${fails.length} FAILED`);
+  process.exit(fails.length === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.log("HARNESS ERROR", err && err.stack ? err.stack : err);
+  process.exit(1);
+});
