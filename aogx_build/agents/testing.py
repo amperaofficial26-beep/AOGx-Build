@@ -126,12 +126,11 @@ class TestingEngineerAgent(BaseAgent):
                 except ValueError as exc:
                     json_errors.append(f"{relative}: {exc}")
             elif suffix in {".js", ".jsx", ".ts", ".tsx"}:
-                issue = self._brace_issue(self._strip_js_noise(content))
+                issue = self._balance_issue(content, js=True)
                 if issue:
                     imbalances.append(f"{relative}: {issue}")
             elif suffix == ".css":
-                stripped = re.sub(r"/\*.*?\*/", "", content, flags=re.DOTALL)
-                issue = self._brace_issue(stripped)
+                issue = self._balance_issue(content, js=False)
                 if issue:
                     imbalances.append(f"{relative}: {issue}")
         records = [
@@ -181,7 +180,7 @@ class TestingEngineerAgent(BaseAgent):
                 context,
                 category="analysis-static",
                 command=["analyze", "js-css-balance"],
-                status="warning" if imbalances else "passed",
+                status="failed" if imbalances else "passed",
                 output=(
                     "Heuristic bracket balance after stripping strings/comments (no code executed).\n"
                     + (
@@ -195,25 +194,70 @@ class TestingEngineerAgent(BaseAgent):
         return records
 
     @staticmethod
-    def _strip_js_noise(text: str) -> str:
-        text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-        text = re.sub(r"//[^\n]*", "", text)
-        text = re.sub(r"'(?:\\.|[^'\\\n])*'", "''", text)
-        text = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
-        text = re.sub(r"`(?:\\.|[^`\\])*`", "``", text)
-        return text
-
-    @staticmethod
-    def _brace_issue(text: str) -> str | None:
+    def _balance_issue(text: str, js: bool = True) -> str | None:
+        """Single-pass lexer: brackets balanced outside strings, comments and (for JS) regex literals."""
         pairs = {")": "(", "]": "[", "}": "{"}
+        opening = set(pairs.values())
+        regex_prefix = "(,=:[!&|?{};\n+-*%<>~^"
         stack: list[str] = []
-        for char in text:
-            if char in "([{":
+        prev = ""
+        index = 0
+        length = len(text)
+        while index < length:
+            char = text[index]
+            if js and char == "/" and text.startswith("//", index):
+                newline = text.find("\n", index)
+                index = length if newline == -1 else newline + 1
+                continue
+            if char == "/" and text.startswith("/*", index):
+                end = text.find("*/", index + 2)
+                index = length if end == -1 else end + 2
+                continue
+            if char in "\"'`":
+                quote = char
+                index += 1
+                while index < length:
+                    current = text[index]
+                    if current == "\\":
+                        index += 2
+                        continue
+                    if current == quote:
+                        break
+                    if quote != "`" and current == "\n":
+                        break
+                    index += 1
+                index += 1
+                prev = quote
+                continue
+            if js and char == "/" and (prev == "" or prev in regex_prefix):
+                index += 1
+                in_class = False
+                while index < length:
+                    current = text[index]
+                    if current == "\\":
+                        index += 2
+                        continue
+                    if current == "[":
+                        in_class = True
+                    elif current == "]":
+                        in_class = False
+                    elif current == "/" and not in_class or current == "\n":
+                        break
+                    index += 1
+                while index < length and text[index].isalpha():
+                    index += 1
+                index += 1
+                prev = "/"
+                continue
+            if char in opening:
                 stack.append(char)
-            elif char in ")]}":
+            elif char in pairs:
                 if not stack or stack[-1] != pairs[char]:
                     return f"unmatched '{char}'"
                 stack.pop()
+            if not char.isspace():
+                prev = char
+            index += 1
         if stack:
             return f"unclosed '{stack[-1]}'"
         return None
@@ -459,7 +503,8 @@ class TestingEngineerAgent(BaseAgent):
         for path in context.workdir.rglob("*"):
             if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
                 continue
-            if any(part in IGNORED_DIRS for part in path.parts):
+            relative_path = path.relative_to(context.workdir)
+            if any(part in IGNORED_DIRS for part in relative_path.parts):
                 continue
             if path.stat().st_size <= 300000:
                 source_parts.append(path.read_text(encoding="utf-8", errors="ignore"))
