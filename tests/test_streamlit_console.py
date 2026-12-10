@@ -10,8 +10,11 @@ from aogx_build.api.routes import list_projects
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def submission(text, *, mode="auto", target="static-web", files=None, id="first"):
-    return {"id": id, "text": text, "mode": mode, "target": target, "files": files or []}
+def submission(text, *, mode="auto", target="static-web", files=None, id="first", regen=False):
+    data = {"id": id, "text": text, "mode": mode, "target": target, "files": files or []}
+    if regen:
+        data["regen"] = True
+    return data
 
 
 def test_streamlit_chat_console_loads_without_exception():
@@ -80,3 +83,28 @@ def test_large_text_attachment_is_bounded_and_warned():
     assert not app.exception
     assert len(app.session_state["aogi_messages"][0]["attachments"][0]["text"]) == 20000
     assert "20.000 karakter" in app.session_state["aogi_messages"][-1]["content"]
+
+
+def test_assistant_messages_carry_reveal_marker_and_action_bar():
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogx_composer"] = submission("Halo, apa kabar?")
+    app.run()
+    assert not app.exception
+    values = [item.value for item in app.markdown]
+    assert any('class="aogi-msg aogi-reveal"' in value for value in values)
+    assert any('data-role="user"' in value for value in values)
+    assert any('class="aogi-actions"' in value for value in values)
+    assert any("aogi-ts" in value for value in values)
+
+
+def test_regenerate_reuses_last_user_message():
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogx_composer"] = submission("Halo, apa kabar?", id="first")
+    app.run()
+    assert not app.exception
+    assert [m["role"] for m in app.session_state["aogi_messages"]] == ["user", "assistant"]
+    app.session_state["aogx_composer"] = submission("Halo, apa kabar?", id="second", regen=True)
+    app.run()
+    assert not app.exception
+    roles = [m["role"] for m in app.session_state["aogi_messages"]]
+    assert roles == ["user", "assistant"]  # tidak ada pesan user duplikat
