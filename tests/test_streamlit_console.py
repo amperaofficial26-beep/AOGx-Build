@@ -189,3 +189,55 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "aogiCardSend" in composer
     assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
     assert "closest('[data-act]')" in composer
+
+
+def test_card_messages_render_as_html_not_raw_text(monkeypatch):
+    """Kartu (aktif & beku) harus dirender dengan unsafe_allow_html.
+
+    Kartu terjawab dipindah oleh ``_freeze_card`` ke ``content`` dengan key
+    ``card`` dilepas — tanpa ``unsafe_allow_html``, ``st.markdown`` menescape
+    HTML-nya dan kartu tampil sebagai kode mentah di chat ("semua kartu
+    interaktifnya malah jadi kode"). Pesan teks biasa tetap aman (di-escape).
+    """
+    import streamlit as st
+
+    from aogx_build.chat_ui import card_html
+
+    calls: list[tuple[str, dict[str, object]]] = []
+    original = st.markdown
+
+    def spy(body: object, *args: object, **kwargs: object) -> object:
+        if isinstance(body, str):
+            calls.append((body, dict(kwargs)))
+        return original(body, *args, **kwargs)
+
+    monkeypatch.setattr(st, "markdown", spy)
+
+    frozen = card_html("stack", {"answers": {"format": "html", "stack": "react"}}, done=True)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30)
+    app.session_state["aogi_wizard"] = {
+        "step": "format",
+        "instruction": "buat web",
+        "target": "react",
+        "preselect": "html",
+        "answers": {},
+        "features": [],
+        "priorities": {},
+    }
+    app.session_state["aogi_messages"] = [
+        {"role": "assistant", "content": frozen, "id": "m-frozen", "ts": 1.0},
+        {"role": "assistant", "content": "", "card": "format", "id": "m-active", "ts": 2.0},
+        {"role": "assistant", "content": "jawaban biasa", "id": "m-text", "ts": 3.0},
+    ]
+    app.run()
+    assert not app.exception
+
+    card_calls = [(body, kwargs) for body, kwargs in calls if "aogi-card" in body]
+    assert len(card_calls) >= 2, "kartu beku + kartu aktif harus ikut dirender"
+    for body, kwargs in card_calls:
+        assert kwargs.get("unsafe_allow_html") is True, body[:80]
+    text_calls = [kwargs for body, kwargs in calls if body == "jawaban biasa"]
+    assert text_calls and not any(kwargs.get("unsafe_allow_html") for kwargs in text_calls)
+    # Kartu beku memakai HTML tersimpan (pilihan selected tetap ada), bukan rebuild kosong.
+    frozen_body = next(body for body, _ in card_calls if 'data-step="stack"' in body)
+    assert "aogi-card done" in frozen_body and "selected" in frozen_body
