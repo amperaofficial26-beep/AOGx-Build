@@ -58,6 +58,10 @@
 .aogi-group[open]>summary::after{transform:rotate(90deg)}
 .aogi-group>summary:hover{background:rgba(255,255,255,.03)}
 .aogi-avatar{flex:none;width:26px;height:26px;border-radius:8px;background:linear-gradient(140deg,rgba(167,139,250,.4),rgba(196,181,253,.12));border:1px solid rgba(196,181,253,.4);color:#e9e4ff;font-size:.6rem;font-weight:800;display:flex;align-items:center;justify-content:center;letter-spacing:.04em}
+.aogi-avatar.icon{color:#ddd6fe}
+.aogi-avatar svg{width:15px;height:15px;display:block}
+.aogi-file-icon{flex:none;display:flex;color:#a5a0c9}
+.aogi-file-icon svg{width:14px;height:14px;display:block}
 .aogi-group-title{font-weight:700;font-size:.84rem;color:#eceaf5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .aogi-group-state{flex:none;width:15px;height:15px;border-radius:50%;background:#34d399;position:relative}
 .aogi-group-state::after{content:"";position:absolute;left:3.5px;top:1.5px;width:3px;height:6px;border:solid #06251a;border-width:0 2px 2px 0;transform:rotate(45deg)}

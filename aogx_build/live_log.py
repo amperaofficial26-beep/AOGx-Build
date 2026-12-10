@@ -171,6 +171,50 @@ def build_log(project_id: str, limit: int = 1000) -> list[dict[str, Any]]:
     return items
 
 
+# Ikon aksi (line-style, monokrom) sesuai daftar ikon yang disetujui pengguna.
+_SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+ICONS: dict[str, str] = {
+    "read": f'<svg {_SVG_ATTRS}><path d="M14 3v5h5"/><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2Z"/><path d="M8 13h6"/><path d="M8 17h4"/></svg>',
+    "analyze": f'<svg {_SVG_ATTRS}><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.2-4.2"/></svg>',
+    "create": f'<svg {_SVG_ATTRS}><path d="M14 3v5h5"/><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2Z"/><path d="M12 11v6"/><path d="M9 14h6"/></svg>',
+    "edit": f'<svg {_SVG_ATTRS}><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    "compare": f'<svg {_SVG_ATTRS}><circle cx="5.5" cy="6.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M12 6.5h4a2 2 0 0 1 2 2v6"/><path d="M12 17.5H8a2 2 0 0 1-2-2v-6"/></svg>',
+    "validate": f'<svg {_SVG_ATTRS}><circle cx="12" cy="12" r="9"/><path d="m8.2 12.4 2.6 2.6 5-5.4"/></svg>',
+    "fix": f'<svg {_SVG_ATTRS}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+}
+ICON_LABELS: dict[str, str] = {
+    "read": "Membaca file",
+    "analyze": "Menganalisis file",
+    "create": "Membuat file",
+    "edit": "Mengedit file",
+    "compare": "Membandingkan kode",
+    "validate": "Memvalidasi kode",
+    "fix": "Memperbaiki bug",
+}
+
+
+def _section_icon(title: str) -> tuple[str, str] | None:
+    """Petakan judul section (Lead · Tugas) ke ikon aksi yang sesuai."""
+    task = title.split(" · ", 1)[-1].lower()
+    rules = [
+        ("regression testing", "validate"),
+        ("regression review", "analyze"),
+        ("develop", "create"),
+        ("research", "read"),
+        ("integration", "compare"),
+        ("debugging", "fix"),
+        ("testing", "validate"),
+        ("review", "analyze"),
+        ("release", "validate"),
+        ("project specification", "analyze"),
+        ("architecture", "analyze"),
+    ]
+    for prefix, key in rules:
+        if task.startswith(prefix):
+            return key, ICON_LABELS[key]
+    return None
+
+
 def _section_state(rows: list[tuple[str, str]]) -> str:
     statuses = {status for _, status in rows}
     if "error" in statuses:
@@ -227,9 +271,11 @@ def render_log_html(
             sections[-1]["rows"].append((row, status))
         else:
             cls = f"aogi-step file {status}" + (" new" if is_new else "")
+            file_icon = "edit" if item["verb"] == "Edited" else "create"
             row = (
                 f'<div class="{cls}"><span class="aogi-mark"></span>'
-                f'<span class="aogi-verb">{escape(item["verb"])}</span><code>{escape(item["path"])}</code></div>'
+                f'<span class="aogi-file-icon" title="{escape(ICON_LABELS[file_icon])}">{ICONS[file_icon]}</span>'
+                f'<code>{escape(item["path"])}</code></div>'
             )
             sections[-1]["rows"].append((row, status))
             lines = _file_preview(project_id, item.get("task_id"), item["path"]) if index in preview_ids else None
@@ -254,9 +300,16 @@ def render_log_html(
         delay = min(group_index * 0.07, 0.7)
         group_index += 1
         body = f'<div class="aogi-group-body">{"".join(html for html, _ in rows)}</div>' if rows else ""
+        mapped = _section_icon(section["title"])
+        if mapped:
+            icon_key, icon_label = mapped
+            avatar = f'<span class="aogi-avatar icon" title="{escape(icon_label)}">{ICONS[icon_key]}</span>'
+        else:
+            initials = _initials(section["lead"] or "")
+            avatar = f'<span class="aogi-avatar">{escape(initials)}</span>'
         blocks.append(
             f'<details class="aogi-group {state}" open style="animation-delay:{delay:.2f}s">'
-            f'<summary><span class="aogi-avatar">{escape(_initials(section["lead"] or ""))}</span>'
+            f"<summary>{avatar}"
             f'<span class="aogi-group-title">{escape(section["title"])}</span>'
             f'<span class="aogi-group-state {state}"></span></summary>'
             f"{body}</details>"
