@@ -22,7 +22,19 @@ from aogx_build.api.routes import (
     project_tasks,
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
-from aogx_build.chat_ui import write_panel_html
+from aogx_build.chat_ui import (
+    A_TARGET_MAP,
+    BACKEND_LABELS,
+    EXTRA_LABELS,
+    FORMAT_FOR_TARGET,
+    FORMAT_LABELS,
+    STACK_LABELS,
+    card_html,
+    extract_features,
+    recommend_stack,
+    stack_label_reason,
+    write_panel_html,
+)
 from aogx_build.live_log import (
     _file_preview,
     build_log,
@@ -290,7 +302,9 @@ def render_messages() -> None:
             if reveal:
                 message["_revealed"] = True
             st.markdown(_message_marker(role, mid, reveal=reveal), unsafe_allow_html=True)
-            if message.get("content"):
+            if message.get("card"):
+                st.markdown(_render_card_message(message), unsafe_allow_html=True)
+            elif message.get("content"):
                 st.markdown(message["content"])
             if message.get("log_html"):
                 with st.expander("Log build", expanded=False):
@@ -308,6 +322,14 @@ def render_messages() -> None:
 
 def append_message(role: str, content: str, **extra: Any) -> None:
     st.session_state["aogi_messages"].append({"role": role, "content": content, **extra})
+
+
+def _render_card_message(message: dict[str, Any]) -> str:
+    step = str(message.get("card") or "")
+    wizard = st.session_state.get("aogi_wizard")
+    if isinstance(wizard, dict) and str(wizard.get("step") or "") == step:
+        return card_html(step, wizard)
+    return card_html(step, {}, done=True)
 
 
 def project_status_text(project_id: str) -> str:
@@ -499,6 +521,186 @@ def decode_attachments(files: Any) -> list[dict[str, Any]]:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Wizard kartu interaksi build: format → stack → fitur → backend → (lanjutan)
+# ---------------------------------------------------------------------------
+def _freeze_card(wizard: dict[str, Any]) -> None:
+    """Bekukan kartu aktif menjadi riwayat statis (tanpa tombol aksi)."""
+    step = str(wizard.get("step") or "")
+    if not step:
+        return
+    for message in reversed(st.session_state["aogi_messages"]):
+        if message.get("card") == step:
+            message["content"] = card_html(step, wizard, done=True)
+            message.pop("card", None)
+            break
+
+
+def _cancel_wizard() -> None:
+    wizard = st.session_state.pop("aogi_wizard", None)
+    if isinstance(wizard, dict):
+        _freeze_card(wizard)
+
+
+def _advance_wizard(new_step: str) -> None:
+    wizard = st.session_state.get("aogi_wizard")
+    if not isinstance(wizard, dict):
+        return
+    _freeze_card(wizard)
+    wizard["step"] = new_step
+    append_message("assistant", "", card=new_step)
+
+
+def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: bool) -> None:
+    """Mulai wizard kartu sebelum build dieksekusi (kartu A wajib dijawab)."""
+    preselect = FORMAT_FOR_TARGET.get(target, "html")
+    features = extract_features(instruction)
+    st.session_state["aogi_wizard"] = {
+        "step": "format",
+        "instruction": instruction,
+        "target": target,
+        "preselect": preselect,
+        "answers": {"format": preselect},
+        "features": features,
+        "priorities": {item["name"]: item["priority"] for item in features},
+        "unreadable": unreadable,
+        "truncated": truncated,
+    }
+    append_message("assistant", "", card="format")
+
+
+def enrich_wizard_instruction(instruction: str, wizard: dict[str, Any]) -> str:
+    """Gabungkan jawaban kartu ke instruksi build (format, stack, fitur, backend)."""
+    answers = wizard.get("answers") or {}
+    parts = [instruction]
+    fmt = str(answers.get("format") or "")
+    if fmt in FORMAT_LABELS:
+        parts.append(f"Format hasil: {FORMAT_LABELS[fmt]}.")
+    stack = str(answers.get("stack") or "")
+    if stack in STACK_LABELS:
+        parts.append(f"Stack teknologi: {STACK_LABELS[stack]}.")
+    priorities = wizard.get("priorities") or {}
+    if priorities:
+        lines = [f"- {name}: {str(prio).capitalize()}" for name, prio in priorities.items()]
+        parts.append("Prioritas fitur:\n" + "\n".join(lines))
+    backend = str(answers.get("backend") or "")
+    if backend in BACKEND_LABELS:
+        extras = answers.get("extras") or []
+        labels = [EXTRA_LABELS[item] for item in extras if item in EXTRA_LABELS]
+        extra_text = f" — {', '.join(labels)}" if labels else ""
+        parts.append(f"Penyimpanan data: {BACKEND_LABELS[backend]}{extra_text}.")
+    return "\n\n".join(parts)
+
+
+def _launch_build(instruction: str, target: str, *, unreadable: bool = False, truncated: bool = False) -> None:
+    try:
+        project = create_project(
+            ProjectCreate(
+                instruction=instruction,
+                target=target,
+                max_iterations=2,
+                auto_start=True,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - validation and backend errors are shown in chat
+        append_message("assistant", f"Gagal membuat proyek: {exc}")
+        st.rerun()
+        return
+    st.session_state["aogi_active_project_id"] = project["id"]
+    st.session_state.setdefault("aogi_tracked_projects", set()).add(project["id"])
+    append_message(
+        "assistant",
+        f"Baik, saya mulai membuat **{project['name']}**.\n\n"
+        f"Target: **{TARGET_LABELS.get(project['target'], project['target'])}**\n"
+        + ("Catatan: lampiran gambar atau file nonteks belum dapat dibaca oleh backend.\n" if unreadable else "")
+        + ("Catatan: isi lampiran teks dibatasi hingga 20.000 karakter total.\n" if truncated else "")
+        + f"Project ID: `{project['id']}`\n\n"
+        "Progres akan diperbarui otomatis di bawah.",
+    )
+    st.rerun()
+
+
+def _finalize_wizard(*, skip: bool) -> None:
+    wizard = st.session_state.get("aogi_wizard")
+    if not isinstance(wizard, dict):
+        return
+    _freeze_card(wizard)
+    st.session_state.pop("aogi_wizard", None)
+    answers = wizard.get("answers") or {}
+    instruction = str(wizard.get("instruction") or "")
+    target = str(wizard.get("target") or "static-web")
+    if not skip:
+        instruction = enrich_wizard_instruction(instruction, wizard)
+        fmt = str(answers.get("format") or wizard.get("preselect") or "html")
+        if fmt != wizard.get("preselect"):
+            target = A_TARGET_MAP.get(fmt, target)
+    _launch_build(
+        instruction,
+        target,
+        unreadable=bool(wizard.get("unreadable")),
+        truncated=bool(wizard.get("truncated")),
+    )
+
+
+def handle_card_response(card: dict[str, Any]) -> None:
+    """Proses jawaban kartu dari composer: maju langkah atau selesaikan wizard."""
+    wizard = st.session_state.get("aogi_wizard")
+    if not isinstance(wizard, dict):
+        return
+    step = str(card.get("step") or "")
+    if step != str(wizard.get("step") or ""):
+        return  # jawaban basi/tidak sesuai urutan — abaikan
+    value = str(card.get("value") or "")
+    answers = wizard.setdefault("answers", {})
+
+    if value == "__skip":
+        _finalize_wizard(skip=True)
+        return
+
+    if step == "format":
+        if value in FORMAT_LABELS:
+            answers["format"] = value
+            _advance_wizard("stack")
+    elif step == "stack":
+        if value in {"recommend", "ai"}:
+            fmt = str(answers.get("format") or wizard.get("preselect") or "html")
+            answers["stack"] = recommend_stack(fmt)
+            answers["stack_via"] = value
+        elif value in STACK_LABELS:
+            answers["stack"] = value
+        else:
+            return
+        label, reason = stack_label_reason(str(answers["stack"]))
+        heading = "Rekomendasi stack" if answers.get("stack_via") in {"recommend", "ai"} else "Stack dipilih"
+        append_message("assistant", f"**{heading}:** {label}\n\nAlasan pemilihan stack: {reason}")
+        _advance_wizard("features")
+    elif step == "features":
+        feature = str(card.get("feature") or "")
+        priority = str(card.get("priority") or "")
+        priorities = wizard.setdefault("priorities", {})
+        if feature and priority in {"wajib", "diinginkan", "nanti"} and feature in priorities:
+            priorities[feature] = priority  # update tampilan kartu, tanpa maju
+        elif value == "__confirm":
+            _advance_wizard("backend")
+        else:
+            return
+    elif step == "backend":
+        if value not in BACKEND_LABELS:
+            return
+        answers["backend"] = value
+        if value in {"supabase", "firebase"}:
+            _advance_wizard("extras")  # kartu lanjutan sesuai pilihan pengguna
+        else:
+            _finalize_wizard(skip=False)
+    elif step == "extras":
+        raw = card.get("extra")
+        answers["extras"] = [str(item) for item in raw if str(item) in EXTRA_LABELS] if isinstance(raw, list) else []
+        _finalize_wizard(skip=False)
+    else:
+        return
+    st.rerun()
+
+
 def handle_prompt(
     prompt: str,
     *,
@@ -509,6 +711,7 @@ def handle_prompt(
 ) -> None:
     if regen:
         # Generate ulang: pakai ulang pesan user terakhir, ganti jawaban assistant.
+        st.session_state.pop("aogi_wizard", None)  # kartu build ikut terhapus dari chat
         messages = st.session_state["aogi_messages"]
         index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
         if index is None:
@@ -528,6 +731,7 @@ def handle_prompt(
         handle_chat_prompt(last)
         return
 
+    _cancel_wizard()  # pesan baru membatalkan wizard kartu yang sedang berjalan
     text = prompt.strip()
     attachments = attachments or []
     if not text and not attachments:
@@ -585,30 +789,11 @@ def handle_prompt(
         append_message("assistant", "Jelaskan instruksinya sedikit lebih detail, minimal 10 karakter.")
         st.rerun()
 
-    try:
-        project = create_project(
-            ProjectCreate(
-                instruction=instruction,
-                target=target,
-                max_iterations=2,
-                auto_start=True,
-            )
-        )
-    except Exception as exc:  # noqa: BLE001 - validation and backend errors are shown in chat
-        append_message("assistant", f"Gagal membuat proyek: {exc}")
-        st.rerun()
-        return
-
-    st.session_state["aogi_active_project_id"] = project["id"]
-    st.session_state.setdefault("aogi_tracked_projects", set()).add(project["id"])
-    append_message(
-        "assistant",
-        f"Baik, saya mulai membuat **{project['name']}**.\n\n"
-        f"Target: **{TARGET_LABELS.get(project['target'], project['target'])}**\n"
-        + ("Catatan: lampiran gambar atau file nonteks belum dapat dibaca oleh backend.\n" if unreadable else "")
-        + ("Catatan: isi lampiran teks dibatasi hingga 20.000 karakter total.\n" if any(item.get("truncated") for item in attachments) else "") +
-        f"Project ID: `{project['id']}`\n\n"
-        "Progres akan diperbarui otomatis di bawah.",
+    start_wizard(
+        instruction,
+        target,
+        unreadable=unreadable,
+        truncated=any(item.get("truncated") for item in attachments),
     )
     st.rerun()
 
@@ -646,14 +831,17 @@ def main() -> None:
     submission = composer(key="aogx_composer", show_pills=not st.session_state["aogi_messages"])
     if isinstance(submission, dict) and submission.get("id") != st.session_state.get("aogx_last_submission"):
         st.session_state["aogx_last_submission"] = submission.get("id")
-        attachments = decode_attachments(submission.get("files"))
-        handle_prompt(
-            str(submission.get("text") or ""),
-            mode=submission.get("mode", "auto"),
-            target=submission.get("target", "static-web"),
-            attachments=attachments,
-            regen=bool(submission.get("regen")),
-        )
+        if isinstance(submission.get("card"), dict):
+            handle_card_response(dict(submission["card"]))
+        else:
+            attachments = decode_attachments(submission.get("files"))
+            handle_prompt(
+                str(submission.get("text") or ""),
+                mode=submission.get("mode", "auto"),
+                target=submission.get("target", "static-web"),
+                attachments=attachments,
+                regen=bool(submission.get("regen")),
+            )
 
 
 if __name__ == "__main__":

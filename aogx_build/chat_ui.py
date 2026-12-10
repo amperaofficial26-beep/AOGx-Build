@@ -1,11 +1,15 @@
-"""Komponen HTML untuk chat console: panel live penulisan file."""
+"""Komponen HTML untuk chat console: kartu interaksi build & panel live penulisan file."""
 
 from __future__ import annotations
 
 from html import escape
+from typing import Any
 
 from .live_log import loader_html
 
+# ---------------------------------------------------------------------------
+# Panel live penulisan file
+# ---------------------------------------------------------------------------
 LINE_DELAY = 0.1   # jarak antar baris saat "menulis"
 LINE_ANIM = 0.4    # durasi animasi fade per baris
 HOLD = 1.0         # jeda setelah baris terakhir sebelum panel tertutup
@@ -39,3 +43,266 @@ def write_panel_html(path: str, lines: list[str]) -> tuple[str, float] | None:
         f'<div class="aogi-write-body">{body}</div></div>'
     )
     return html, duration
+
+
+# ---------------------------------------------------------------------------
+# Kartu interaksi build (A. Output, B. Stack, E. Fitur, F. Backend, lanjutan)
+# ---------------------------------------------------------------------------
+_SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+_ICONS = {
+    "code": f'<svg {_SVG_ATTRS}><path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/></svg>',
+    "globe": f'<svg {_SVG_ATTRS}><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg>',
+    "chart": f'<svg {_SVG_ATTRS}><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>',
+    "github": f'<svg {_SVG_ATTRS}><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5a3 3 0 0 0-.9-2.6c3-.3 6.1-1.5 6.1-6.6a5 5 0 0 0-1.4-3.5 4.6 4.6 0 0 0-.1-3.5s-1.1-.3-3.7 1.4a12.6 12.6 0 0 0-6.6 0C6.4 1.1 5.3 1.4 5.3 1.4a4.6 4.6 0 0 0-.1 3.5A5 5 0 0 0 3.8 8.4c0 5.1 3.1 6.3 6.1 6.6a3 3 0 0 0-.9 2.6V21"/></svg>',
+    "db": f'<svg {_SVG_ATTRS}><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+    "spark": f'<svg {_SVG_ATTRS}><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m6.3 6.3 2.8 2.8"/><path d="m14.9 14.9 2.8 2.8"/><path d="m17.7 6.3-2.8 2.8"/><path d="m9.1 14.9-2.8 2.8"/></svg>',
+}
+
+# A. Output Application Card (Wajib)
+FORMAT_OPTIONS: list[tuple[str, str, str, str]] = [
+    ("html", "Website HTML", "HTML, CSS, JavaScript. Cocok untuk website statis dan aplikasi sederhana.", "code"),
+    ("webapp", "Web Application", "Aplikasi web dengan frontend, backend, API, database, dan fitur kompleks.", "globe"),
+    ("streamlit", "Python / Streamlit", "Dashboard, aplikasi data, AI tools, dan aplikasi berbasis Python.", "chart"),
+    ("source", "Raw Source Code", "Hanya kode sumber sesuai permintaan, tanpa harus membuat paket aplikasi lengkap.", "code"),
+    ("github", "GitHub", "Simpan dan kelola kode di repository GitHub — terpisah dari framework Streamlit.", "github"),
+]
+FORMAT_LABELS = {value: label for value, label, _, _ in FORMAT_OPTIONS}
+# Peta target backend → format yang dipreselect di kartu A.
+FORMAT_FOR_TARGET = {
+    "static-web": "html",
+    "streamlit-github": "streamlit",
+    "flask": "webapp",
+    "fastapi": "webapp",
+    "react": "webapp",
+    "nextjs": "webapp",
+}
+# Format terpilih → target build (dipakai hanya bila berbeda dari preselect).
+A_TARGET_MAP = {"html": "static-web", "webapp": "flask", "streamlit": "streamlit-github", "source": "static-web", "github": "streamlit-github"}
+
+# B. Technology Stack Card
+STACK_OPTIONS: list[tuple[str, str]] = [
+    ("ai", "AI menentukan teknologi terbaik."),
+    ("react", "React + Vite."),
+    ("nextjs", "Next.js."),
+    ("vue", "Vue.js."),
+    ("htmlcss", "HTML + CSS + JavaScript."),
+    ("streamlit", "Python + Streamlit."),
+    ("custom", "Custom stack."),
+]
+STACK_LABELS = dict(STACK_OPTIONS)
+STACK_REASONS = {
+    "ai": "AI menilai kebutuhan aplikasi Anda lalu memilih stack yang paling langsung untuk format terpilih.",
+    "react": "React + Vite cocok untuk aplikasi web interaktif dengan banyak komponen dan siklus pengembangan cepat.",
+    "nextjs": "Next.js memberi routing siap pakai, SSR, dan SEO kuat untuk aplikasi web produksi.",
+    "vue": "Vue.js ringan dan mudah dipelajari, cocok untuk antarmuka yang bertumbuh cepat.",
+    "htmlcss": "HTML + CSS + JavaScript paling langsung untuk format Website HTML — cepat, statis, tanpa dependensi.",
+    "streamlit": "Python + Streamlit paling cepat membangun dashboard dan tool berbasis Python.",
+    "custom": "Custom stack dipakai bila instruksi Anda menyebut teknologi spesifik yang wajib dipakai.",
+}
+STACK_FOR_FORMAT = {"html": "htmlcss", "webapp": "react", "streamlit": "streamlit", "source": "htmlcss", "github": "streamlit"}
+
+# E. Feature Scope Card
+PRIORITY_OPTIONS = [("wajib", "Wajib"), ("diinginkan", "Diinginkan"), ("nanti", "Nanti")]
+FEATURE_HINTS = [
+    ("login", "Sistem login dan registrasi"),
+    ("registrasi", "Sistem login dan registrasi"),
+    ("dashboard", "Dashboard pengguna"),
+    ("dark", "Dark / Light mode"),
+    ("tema", "Dark / Light mode"),
+    ("notifikasi", "Notifikasi real-time"),
+    ("pembayaran", "Sistem pembayaran"),
+    ("bayar", "Sistem pembayaran"),
+    ("keranjang", "Keranjang belanja"),
+    ("checkout", "Keranjang belanja"),
+    ("cari", "Pencarian data"),
+    ("search", "Pencarian data"),
+    ("admin", "Panel admin"),
+    ("grafik", "Grafik dan analitik"),
+    ("chart", "Grafik dan analitik"),
+    ("ekspor", "Ekspor data (CSV/PDF)"),
+    ("export", "Ekspor data (CSV/PDF)"),
+    ("chat", "Fitur chat"),
+    ("komentar", "Komentar pengguna"),
+    ("profil", "Profil pengguna"),
+]
+FEATURE_FALLBACK = ["Fitur utama sesuai instruksi", "Validasi input", "Tampilan responsif"]
+
+# F. Backend & Database Card
+BACKEND_OPTIONS: list[tuple[str, str]] = [
+    ("none", "Tidak membutuhkan database."),
+    ("local", "Local Storage."),
+    ("sqlite", "SQLite."),
+    ("postgres", "PostgreSQL."),
+    ("mysql", "MySQL."),
+    ("firebase", "Firebase."),
+    ("supabase", "Supabase."),
+    ("ai", "AI menentukan sendiri."),
+]
+BACKEND_LABELS = dict(BACKEND_OPTIONS)
+# Kartu lanjutan (muncul untuk backend terpilih)
+EXTRA_OPTIONS: list[tuple[str, str]] = [
+    ("auth", "Autentikasi"),
+    ("storage", "Penyimpanan file"),
+    ("relational", "Database relasional"),
+]
+EXTRA_LABELS = dict(EXTRA_OPTIONS)
+
+
+def extract_features(request: str) -> list[dict[str, str]]:
+    """Ekstrak kandidat fitur dari instruksi pengguna (deterministik)."""
+    lower = request.lower()
+    names: list[str] = []
+    for keyword, label in FEATURE_HINTS:
+        if keyword in lower and label not in names:
+            names.append(label)
+    for label in FEATURE_FALLBACK:
+        if len(names) >= 6:
+            break
+        if label not in names:
+            names.append(label)
+    names = names[:6]
+    return [{"name": name, "priority": "wajib" if index == 0 else "diinginkan"} for index, name in enumerate(names)]
+
+
+def recommend_stack(fmt: str) -> str:
+    """Rekomendasi stack berdasarkan format aplikasi terpilih."""
+    return STACK_FOR_FORMAT.get(fmt, "htmlcss")
+
+
+def stack_label_reason(value: str) -> tuple[str, str]:
+    label = STACK_LABELS.get(value, STACK_LABELS["ai"])
+    reason = STACK_REASONS.get(value, STACK_REASONS["ai"])
+    return label, reason
+
+
+def _actions(step: str, *, confirm_label: str, enabled: bool, done: bool, recommend: bool = False) -> str:
+    if done:
+        return ""
+    rec = (
+        f'<button type="button" class="aogi-card-rec" data-step="{step}" data-act="recommend">'
+        "✨ Rekomendasikan untuk saya</button>"
+        if recommend
+        else ""
+    )
+    confirm = (
+        f'<button type="button" class="aogi-card-confirm" data-step="{step}" data-act="confirm"'
+        f'{"" if enabled else " disabled"}>{escape(confirm_label)}</button>'
+    )
+    skip = f'<button type="button" class="aogi-card-skip" data-step="{step}" data-act="skip">Lewati</button>'
+    return f'<div class="aogi-card-actions">{rec}{confirm}{skip}</div>'
+
+
+def _format_body(answers: dict[str, Any], done: bool) -> str:
+    selected = answers.get("format")
+    options = "".join(
+        f'<button type="button" class="aogi-card-opt{" selected" if selected == value else ""}" '
+        f'data-step="format" data-value="{value}"{"" if not done else " disabled"}>'
+        f'<span class="aogi-card-ico">{_ICONS[icon]}</span>'
+        f'<span class="aogi-card-name">{escape(label)}</span>'
+        f'<span class="aogi-card-desc">{escape(desc)}</span></button>'
+        for value, label, desc, icon in FORMAT_OPTIONS
+    )
+    return (
+        '<div class="aogi-card-title">Pilih format aplikasi</div>'
+        '<div class="aogi-card-sub">Pertanyaan dari AI: &ldquo;Aplikasi ini ingin dibuat dalam bentuk apa?&rdquo;</div>'
+        f'<div class="aogi-card-grid">{options}</div>'
+        + _actions("format", confirm_label="Konfirmasi format", enabled=bool(selected), done=done)
+        + '<div class="aogi-card-note">Wajib. Catatan: GitHub adalah tempat penyimpanan dan pengelolaan kode — '
+        "pilihan terpisah dari framework Streamlit.</div>"
+    )
+
+
+def _stack_body(answers: dict[str, Any], done: bool) -> str:
+    selected = answers.get("stack")
+    rows = "".join(
+        f'<button type="button" class="aogi-card-li{" selected" if selected == value else ""}" '
+        f'data-step="stack" data-value="{value}"{"" if not done else " disabled"}>'
+        f'<span class="aogi-card-dot"></span>{escape(label)}</button>'
+        for value, label in STACK_OPTIONS
+    )
+    return (
+        '<div class="aogi-card-title">Pilih teknologi</div>'
+        '<div class="aogi-card-sub">Pertanyaan: &ldquo;Teknologi apa yang ingin digunakan?&rdquo;</div>'
+        f'<div class="aogi-card-list">{rows}</div>'
+        + _actions("stack", confirm_label="Konfirmasi stack", enabled=bool(selected), done=done, recommend=True)
+        + '<div class="aogi-card-note">AI memberikan alasan pemilihan stack berdasarkan kebutuhan aplikasi Anda.</div>'
+    )
+
+
+def _features_body(state: dict[str, Any], done: bool) -> str:
+    features = state.get("features") or []
+    priorities = state.get("priorities") or {}
+    rows = []
+    for feature in features:
+        name = str(feature.get("name") or "")
+        if not name:
+            continue
+        segments = "".join(
+            f'<button type="button" class="aogi-prio{" selected" if priorities.get(name) == value else ""}" '
+            f'data-step="features" data-feature="{escape(name)}" data-value="{value}"{"" if not done else " disabled"}>'
+            f"{escape(label)}</button>"
+            for value, label in PRIORITY_OPTIONS
+        )
+        rows.append(f'<div class="aogi-feat"><div class="aogi-feat-name">{escape(name)}</div><div class="aogi-feat-seg">{segments}</div></div>')
+    return (
+        '<div class="aogi-card-title">Prioritas fitur aplikasi</div>'
+        '<div class="aogi-card-sub">Pertanyaan: &ldquo;Fitur apa saja yang ingin dimasukkan?&rdquo;</div>'
+        '<div class="aogi-card-hint">AI menampilkan daftar fitur berdasarkan permintaan Anda — atur prioritasnya.</div>'
+        f'{"".join(rows)}'
+        + _actions("features", confirm_label="Konfirmasi prioritas", enabled=True, done=done)
+    )
+
+
+def _backend_body(answers: dict[str, Any], done: bool) -> str:
+    selected = answers.get("backend")
+    rows = "".join(
+        f'<button type="button" class="aogi-card-li{" selected" if selected == value else ""}" '
+        f'data-step="backend" data-value="{value}"{"" if not done else " disabled"}>'
+        f'<span class="aogi-card-dot"></span>{escape(label)}</button>'
+        for value, label in BACKEND_OPTIONS
+    )
+    return (
+        '<div class="aogi-card-title">Penyimpanan data</div>'
+        '<div class="aogi-card-sub">Pertanyaan: &ldquo;Apakah aplikasi membutuhkan penyimpanan data?&rdquo;</div>'
+        f'<div class="aogi-card-list">{rows}</div>'
+        + _actions("backend", confirm_label="Konfirmasi penyimpanan", enabled=bool(selected), done=done)
+        + '<div class="aogi-card-note">Kartu lanjutan bisa muncul sesuai pilihan Anda.</div>'
+    )
+
+
+def _extras_body(answers: dict[str, Any], done: bool) -> str:
+    selected = answers.get("extras") or []
+    chips = "".join(
+        f'<button type="button" class="aogi-card-chip{" selected" if value in selected else ""}" '
+        f'data-step="extras" data-value="{value}"{"" if not done else " disabled"}>{escape(label)}</button>'
+        for value, label in EXTRA_OPTIONS
+    )
+    backend_label = BACKEND_LABELS.get(str(answers.get("backend") or ""), "database")
+    return (
+        f'<div class="aogi-card-title">Kebutuhan tambahan — {escape(backend_label)}</div>'
+        '<div class="aogi-card-sub">Pilih kebutuhan tambahan (boleh lebih dari satu), lalu mulai build.</div>'
+        f'<div class="aogi-card-chips">{chips}</div>'
+        + _actions("extras", confirm_label="Konfirmasi & mulai build", enabled=True, done=done)
+    )
+
+
+def card_html(step: str, state: dict[str, Any], *, done: bool = False) -> str:
+    """Bangun HTML kartu interaksi (satu baris, aman dirender st.markdown).
+
+    ``done=True`` membekukan kartu: pilihan tetap terlihat, tanpa tombol aksi.
+    """
+    answers = state.get("answers") or {}
+    if step == "format":
+        body = _format_body(answers, done)
+    elif step == "stack":
+        body = _stack_body(answers, done)
+    elif step == "features":
+        body = _features_body(state, done)
+    elif step == "backend":
+        body = _backend_body(answers, done)
+    elif step == "extras":
+        body = _extras_body(answers, done)
+    else:
+        return ""
+    root_cls = "aogi-card" + (" done" if done else "")
+    return f'<div class="{root_cls}" data-step="{escape(step)}">{body}</div>'
