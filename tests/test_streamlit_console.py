@@ -89,6 +89,8 @@ def test_build_mode_uses_target_and_file_context(monkeypatch):
     assert 'data-aogi-card="' in dock  # token animasi masuk
     # Posisi inline: kartu tidak boleh jatuh ke dalam alur kolom chat.
     assert "position:fixed" in dock and "data-aogi-dock" in dock
+    # z-index tinggi: kartu harus menang di atas kontainer komposer.
+    assert "z-index:999999" in dock
     assert all(not message.get("card") for message in app.session_state["aogi_messages"])
     cards = [
         {"step": "format", "value": "webapp"},
@@ -215,8 +217,8 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "parent.__aogiKitInjected" in composer
     assert "if(window.__aogiKitInjected" not in composer  # composer tidak membaca guard kit
     # Guard kit harus versi-bernilai (menyembuhkan halaman yang masih stale).
-    assert "if(window.__aogiChatUi === 'v3') return;" in composer
-    assert "window.__aogiChatUi = 'v3';" in composer
+    assert "if(window.__aogiChatUi === 'v4') return;" in composer
+    assert "window.__aogiChatUi = 'v4';" in composer
     # Kontrak pembacaan kit terhadap markup kartu (lihat tests/js/kit_harness.js).
     assert "aogiCardSend" in composer
     assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
@@ -231,6 +233,32 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     # Komposer melaporkan posisi kotak input (bukan kontainer komponen) ke kit.
     assert "__aogiComposerBox" in composer
     assert "stElementContainer" not in composer
+
+
+def test_composer_padding_is_click_through_while_dock_is_open():
+    """Bug: tombol kartu di atas kolom input tidak bisa diklik.
+
+    Komposer adalah iframe dengan padding transparan 124px di atas kotak input
+    (tempat panel lampiran/pengaturan). Iframe tetap menangkap klik di seluruh
+    rect-nya, jadi tombol kartu yang menumpang di area itu mati. Solusinya:
+    potong area itu dengan ``clip-path`` (memotong hit-test juga) selama ada
+    dock, dan biarkan utuh saat panel komposer terbuka.
+    """
+    from aogx_build.sidebar import _css
+
+    css = _css(True)
+    assert "html.aogi-dock-open:not(.aogi-composer-panel)" in css
+    assert 'iframe{clip-path:inset(var(--aogi-composer-padtop,124px) 0 0 0)}' in css
+    # Kontainer elemen komposer juga harus ikut dipotong: div pembungkus iframe
+    # tetap menangkap klik walau iframe-nya sudah dipotong.
+    assert ':has(iframe[title$="aogx_composer"]),' in css
+    # Nilai padding tidak boleh di-hardcode: komposer melaporkan posisi kotak input.
+    assert "--aogi-composer-padtop" in css
+    composer = (ROOT / "aogx_build" / "composer" / "index.html").read_text(encoding="utf-8")
+    assert "--aogi-composer-padtop" in composer
+    assert "aogi-composer-panel" in composer
+    # Kit menandai halaman induk selama dock tampil.
+    assert "aogi-dock-open" in composer
 
 
 def test_thinking_phase_hides_hero_before_card_dock(monkeypatch):

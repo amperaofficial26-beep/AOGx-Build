@@ -82,7 +82,7 @@
    kotak input yang asli (kotak input, bukan kontainer komponen yang punya
    padding 124px di atasnya -> kartu dulu muncul terlalu tinggi). Nilai di
    bawah hanya fallback sebelum kit berjalan / bila JS gagal dimuat. */
-.aogi-card-dock{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;width:min(710px,calc(100vw - 32px));z-index:998;pointer-events:auto;will-change:transform,opacity}
+.aogi-card-dock{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;width:min(710px,calc(100vw - 32px));z-index:999999;pointer-events:auto;will-change:transform,opacity}
 .aogi-card-dock .aogi-card{margin:0}
 /* Layar pendek: kartu tinggi tidak boleh keluar layar (tombol jadi tak terjangkau). */
 @media(max-height:780px){.aogi-card-dock{max-height:calc(100vh - 140px);overflow-y:auto;overscroll-behavior:contain}}
@@ -128,7 +128,7 @@
 @keyframes aogi-shatter-down{0%{opacity:1}55%{opacity:.5}100%{opacity:0;transform:translateY(62px) scale(.94) rotate(-2deg);filter:blur(3px)}}
 
 /* Butiran debu: partikel rontok jatuh ke bawah menembus kolom input. */
-.aogi-dust-layer{position:fixed;pointer-events:none;z-index:997;overflow:visible}
+.aogi-dust-layer{position:fixed;pointer-events:none;z-index:999998;overflow:visible}
 .aogi-dust-layer span{position:absolute;border-radius:50%;background:#c4b5fd;animation-name:aogi-dust-fall;animation-timing-function:cubic-bezier(.36,.05,.84,.42);animation-fill-mode:both}
 @keyframes aogi-dust-fall{0%{transform:translate(0,0) rotate(0deg) scale(1);opacity:1}30%{opacity:.92}70%{opacity:.55}100%{transform:translate(var(--dx,0px),var(--fall,150px)) rotate(var(--rot,0deg)) scale(.22);opacity:0;filter:blur(1.5px)}}
 

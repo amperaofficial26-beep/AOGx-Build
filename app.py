@@ -676,7 +676,7 @@ def _dock_html(inner: str, *, token: str, kind: str) -> str:
     return (
         f'<div class="aogi-card-dock {kind}" data-aogi-dock data-aogi-card="{escape(token)}"'
         f' style="position:fixed;left:50%;bottom:{DOCK_DEFAULT_BOTTOM}px;'
-        f'width:min(710px,calc(100vw - 32px));z-index:998">{inner}</div>'
+        f'width:min(710px,calc(100vw - 32px));z-index:999999">{inner}</div>'
     )
 
 

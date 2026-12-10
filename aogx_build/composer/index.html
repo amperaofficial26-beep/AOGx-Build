@@ -43,8 +43,8 @@ input[type=file]{display:none}
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
-    if(window.__aogiChatUi === 'v3') return;
-    window.__aogiChatUi = 'v3';
+    if(window.__aogiChatUi === 'v4') return;
+    window.__aogiChatUi = 'v4';
     var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
     var DOCK_GAP = 10;    // jarak tepi bawah kartu ke tepi atas kotak input
     var ENTER_MS = 1100;  // umur class animasi masuk
@@ -142,22 +142,35 @@ input[type=file]{display:none}
       dock.style.width = Math.round(Math.min(box.width, 710)) + 'px';
     }
     var lastToken = null;
+    var lastShattered = null;
     function enterDock(dock){
       var token = dock.getAttribute('data-aogi-card') || '';
-      if(token === lastToken) return;
+      var changed = token !== lastToken;
       lastToken = token;
-      dock.classList.remove('aogi-dock-in');
+      // Kartu baru tidak boleh mewarisi status rontok/kirim: kalau lupa
+      // dibersihkan, isi kartu tetap transparan (kotak kosong) meski server
+      // sudah mengirim kartu berikutnya. Hanya elemen yang benar-benar sedang
+      // rontok yang dibiarkan.
       dock.querySelectorAll('.aogi-card').forEach(function(c){
+        if(c === lastShattered) return;
         c.classList.remove('aogi-sending', 'aogi-shatter');
       });
-      if(reduced) return;
+      if(!changed || reduced) return;
+      dock.classList.remove('aogi-dock-in');
       void dock.offsetWidth;  // paksa reflow agar animasi bisa diputar ulang
       dock.classList.add('aogi-dock-in');
       window.setTimeout(function(){ dock.classList.remove('aogi-dock-in'); }, ENTER_MS);
     }
+    var dockOpen = null;
+    function markDockOpen(open){
+      if(dockOpen === open) return;
+      dockOpen = open;
+      document.documentElement.classList.toggle('aogi-dock-open', open);
+    }
     function scan(){
       document.querySelectorAll('.aogi-msg').forEach(revealMarker);
       var dock = activeDock();
+      markDockOpen(!!dock);
       if(dock){ positionDock(); enterDock(dock); }
     }
 
@@ -194,6 +207,7 @@ input[type=file]{display:none}
       }catch(err){}
     }
     function shatter(card, payload){
+      lastShattered = card;
       card.classList.add('aogi-sending');
       aogiDust(card);
       card.classList.add('aogi-shatter');
@@ -205,6 +219,7 @@ input[type=file]{display:none}
         if(!document.body.contains(card)) return;
         var current = card.closest('.aogi-card-dock');
         if(current && current.getAttribute('data-aogi-card') === token){
+          if(lastShattered === card) lastShattered = null;
           card.classList.remove('aogi-shatter', 'aogi-sending');
         }
       }, 3200);
@@ -332,10 +347,10 @@ input[type=file]{display:none}
 const $=id=>document.getElementById(id);let files=[],recognition=null, listening=false;const max=3*1024*1024;
 function post(type,extra={}){parent.postMessage({isStreamlitMessage:true,type,...extra},'*')}
 function boxInfo(){try{const r=document.querySelector('.box').getBoundingClientRect();return{top:r.top,height:r.height,left:r.left,width:r.width}}catch(err){return null}}
-function reportBox(){try{const info=boxInfo();if(info&&window.parent&&window.parent!==window)window.parent.__aogiComposerBox=info}catch(err){}}
+function reportBox(){try{const info=boxInfo();if(!info||!window.parent||window.parent===window)return;window.parent.__aogiComposerBox=info;window.parent.document.documentElement.style.setProperty('--aogi-composer-padtop',Math.max(0,Math.round(info.top))+'px')}catch(err){}}
 function resize(){post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)});reportBox()}
 function status(s){$('status').textContent=s;resize()}
-function syncWrap(){const any=$('attach').classList.contains('open')||$('settings').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any)}
+function syncWrap(){const any=$('attach').classList.contains('open')||$('settings').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any);try{window.parent.document.documentElement.classList.toggle('aogi-composer-panel',any)}catch(err){}}
 function closePanels(){$('attach').classList.remove('open');$('settings').classList.remove('open');syncWrap();resize()}
 function toggle(id){const p=$(id),open=!p.classList.contains('open');$('attach').classList.remove('open');$('settings').classList.remove('open');p.classList.toggle('open',open);syncWrap();resize()}
 $('plus').onclick=()=>toggle('attach');$('gear').onclick=()=>toggle('settings');$('pickFile').onclick=()=>$('file').click();$('pickCamera').onclick=()=>$('camera').click();
@@ -352,5 +367,5 @@ post('streamlit:componentReady',{apiVersion:1});resize();
 window.addEventListener('resize',reportBox);
 setInterval(reportBox,600);
 try{if(window.ResizeObserver){const ro=new ResizeObserver(reportBox);ro.observe(document.querySelector('.wrap'));ro.observe(document.querySelector('.box'))}}catch(err){}
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v3'){window.parent.__aogiKitInjected='v3';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v4'){window.parent.__aogiKitInjected='v4';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>
