@@ -100,8 +100,52 @@ input[type=file]{display:none}
         finally{ ta.remove(); }
       });
     }
+    function aogiCardSend(payload){
+      if(window.__aogiComposer && window.__aogiComposer.card) window.__aogiComposer.card(payload);
+    }
     document.addEventListener('click', function(e){
-      var b = e.target && e.target.closest ? e.target.closest('.aogi-actions button[data-act]') : null;
+      var t = e.target;
+      if(!t || !t.closest) return;
+      var card = t.closest('.aogi-card');
+      if(card && !card.classList.contains('done')){
+        var step = card.dataset.step;
+        var opt = t.closest('.aogi-card-opt, .aogi-card-li, .aogi-card-chip');
+        if(opt && opt.dataset.step === step && !opt.disabled){
+          if(opt.classList.contains('aogi-card-chip')){
+            opt.classList.toggle('selected');
+            return;
+          }
+          card.querySelectorAll('.aogi-card-opt.selected, .aogi-card-li.selected').forEach(function(x){
+            if(x !== opt) x.classList.remove('selected');
+          });
+          opt.classList.add('selected');
+          var conf = card.querySelector('.aogi-card-confirm');
+          if(conf) conf.disabled = false;
+          return;
+        }
+        var prio = t.closest('.aogi-prio');
+        if(prio && !prio.disabled && step === 'features'){
+          aogiCardSend({step:'features', feature:prio.dataset.feature, priority:prio.dataset.value});
+          return;
+        }
+        var act = t.closest('[data-act]');
+        if(act && act.dataset.step === step && !act.disabled){
+          var a = act.dataset.act;
+          if(a === 'recommend'){ aogiCardSend({step:step, value:'recommend'}); return; }
+          if(a === 'skip'){ aogiCardSend({step:step, value:'__skip'}); return; }
+          if(a === 'confirm'){
+            if(step === 'features'){ aogiCardSend({step:'features', value:'__confirm'}); return; }
+            var sel = card.querySelector('.aogi-card-opt.selected, .aogi-card-li.selected');
+            if(!sel) return;
+            var extras = [];
+            card.querySelectorAll('.aogi-card-chip.selected').forEach(function(c){ extras.push(c.dataset.value); });
+            aogiCardSend({step:step, value:sel.dataset.value, extra:extras});
+            return;
+          }
+        }
+        return;
+      }
+      var b = t.closest('.aogi-actions button[data-act]');
       if(!b) return;
       var act = b.dataset.act;
       var bar = b.closest('.aogi-actions');
@@ -173,5 +217,5 @@ $('send').onclick=()=>send();$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shif
 document.querySelectorAll('.pill').forEach(b=>b.onclick=()=>{if(b.dataset.send){send({text:b.dataset.send,mode:b.dataset.mode})}else{const t=$('text');t.value=b.dataset.fill;t.focus();t.setSelectionRange(t.value.length,t.value.length)}});
 window.addEventListener('message',e=>{if(e.data.type==='streamlit:render'){const a=e.data.args||{};$('pills').classList.toggle('hidden',a.show_pills===false);resize()}});
 post('streamlit:componentReady',{apiVersion:1});resize();
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})}};if(!window.parent.__aogiChatUi){window.parent.__aogiChatUi=true;const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(!window.parent.__aogiChatUi){window.parent.__aogiChatUi=true;const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>

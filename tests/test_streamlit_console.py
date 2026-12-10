@@ -71,8 +71,27 @@ def test_build_mode_uses_target_and_file_context(monkeypatch):
     app.session_state["aogx_composer"] = submission("Dashboard untuk toko", mode="build", target="react", files=files)
     app.run()
     assert not app.exception
+    # Build kini lewat kartu interaksi — proyek belum dibuat sampai kartu selesai.
+    assert "project" not in captured
+    assert app.session_state["aogi_messages"][-1].get("card") == "format"
+    cards = [
+        {"step": "format", "value": "webapp"},
+        {"step": "stack", "value": "react"},
+        {"step": "features", "value": "__confirm"},
+        {"step": "backend", "value": "local"},
+    ]
+    for index, card in enumerate(cards, start=1):
+        app.session_state["aogx_composer"] = {"id": f"card-{index}", "files": [], "card": card}
+        app.run()
+        assert not app.exception
+    # Preselect format == pilihan pengguna → target eksplisit (react) dipertahankan.
     assert captured["project"].target == "react"
-    assert "Feature A" in captured["project"].instruction
+    instruction = captured["project"].instruction
+    assert "Feature A" in instruction  # konteks lampiran tetap ikut
+    assert "Format hasil: Web Application" in instruction
+    assert "Stack teknologi: React + Vite" in instruction
+    assert "Prioritas fitur:" in instruction
+    assert "Penyimpanan data: Local Storage" in instruction
 
 
 def test_large_text_attachment_is_bounded_and_warned():
@@ -124,3 +143,24 @@ def test_write_panel_html_streams_lines_then_closes():
     assert "&lt;script&gt;" in html and "<script>" not in html  # konten di-escape
     assert duration >= 2.4
     assert write_panel_html("app.py", []) is None
+
+
+def test_card_html_builders_are_safe_and_single_line():
+    from aogx_build.chat_ui import card_html
+
+    state = {
+        "answers": {"format": "html", "stack": "htmlcss", "backend": "sqlite", "extras": ["auth"]},
+        "features": [{"name": "Login <b>x</b>", "priority": "wajib"}],
+        "priorities": {"Login <b>x</b>": "diinginkan"},
+    }
+    for step in ("format", "stack", "features", "backend", "extras"):
+        html = card_html(step, state)
+        assert html and "\n" not in html  # satu baris agar aman dirender st.markdown
+        assert 'class="aogi-card"' in html
+    features_html = card_html("features", state)
+    assert "<b>x</b>" not in features_html and "&lt;b&gt;x&lt;/b&gt;" in features_html
+    assert "Wajib" in features_html and "Diinginkan" in features_html and "Nanti" in features_html
+    assert "selected" in card_html("format", state)  # pilihan tersimpan tampil terpilih
+    done = card_html("format", state, done=True)
+    assert "aogi-card done" in done and "data-act" not in done  # kartu terjawab tanpa tombol
+    assert card_html("unknown-step", state) == ""
