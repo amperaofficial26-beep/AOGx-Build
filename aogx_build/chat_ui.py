@@ -147,6 +147,30 @@ EXTRA_OPTIONS: list[tuple[str, str]] = [
 ]
 EXTRA_LABELS = dict(EXTRA_OPTIONS)
 
+# Cara menjalankan tiap target — dipakai penjelasan akhir proyek.
+RUN_STEPS = {
+    "static-web": "Buka file `index.html` langsung di browser (double-click), atau jalankan `python -m http.server 8000` di folder proyek lalu buka http://localhost:8000.",
+    "react": "Jalankan `npm install` lalu `npm run dev`, kemudian buka http://localhost:5173 di browser.",
+    "nextjs": "Jalankan `npm install` lalu `npm run dev`, kemudian buka http://localhost:3000 di browser.",
+    "streamlit-github": "Jalankan `streamlit run app.py`, kemudian buka http://localhost:8501 di browser.",
+    "flask": "Jalankan `python app.py`, kemudian buka http://localhost:5000 di browser.",
+    "fastapi": "Jalankan `uvicorn main:app --reload`, kemudian buka http://localhost:8000/docs di browser.",
+}
+
+
+def run_guide_text(target: str) -> str:
+    """Penjelasan akhir proyek: cara menjalankan sampai langkah berikutnya."""
+    step = RUN_STEPS.get(str(target), RUN_STEPS["static-web"])
+    return (
+        "**Cara menjalankan:**\n"
+        f"{step}\n\n"
+        "**Langkah selanjutnya:**\n"
+        "1. Unduh source code (ZIP) lewat panel di atas, lalu ekstrak ke folder baru.\n"
+        "2. Coba jalankan sesuai cara di atas untuk melihat hasilnya.\n"
+        "3. Kalau ada yang ingin diubah (tampilan, fitur, warna, teks), tulis saja perubahannya ke saya.\n"
+        "4. Kalau hasilnya sudah sesuai, upload ke GitHub / Netlify / Vercel agar bisa diakses online — saya bisa bantu kalau perlu."
+    )
+
 
 def extract_features(request: str) -> list[dict[str, str]]:
     """Ekstrak kandidat fitur dari instruksi pengguna (deterministik)."""

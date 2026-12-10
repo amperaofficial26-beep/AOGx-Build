@@ -57,6 +57,34 @@ def slugify(value: str, fallback: str = "project") -> str:
     return value[:80] or fallback
 
 
+# Kata umum pada perintah build yang tidak layak jadi nama aplikasi
+# ("buatkan aplikasi kalkulator" → "Kalkulator", bukan slug perintah).
+NAME_STOPWORDS = {
+    "buat", "buatkan", "buatlah", "bikin", "bikinkan", "tolong", "mohon", "please",
+    "saya", "aku", "kami", "kita", "my", "our",
+    "aplikasi", "app", "website", "web", "situs", "halaman", "program", "software",
+    "sistem", "project", "proyek", "tugas", "aplikasinya",
+    "untuk", "yang", "dengan", "dan", "atau", "ini", "itu", "sebuah", "agar",
+    "supaya", "bisa", "dapat", "akan", "para", "buatin", "bikinin",
+    "simple", "sederhana", "minimalis", "modern", "keren", "bagus", "baik",
+    "baru", "kecil", "mini", "lengkap", "full", "donk", "dong", "yah", "ya",
+    "create", "make", "build", "an", "a", "the", "for", "with", "and",
+}
+
+
+def derive_project_name(instruction: str) -> str:
+    """Nama aplikasi yang rapi dari instruksi pengguna (bukan slug perintah).
+
+    Contoh: "buatkan saya aplikasi kalkulator" → "Kalkulator".
+    """
+    first_line = (instruction or "").split("\n", 1)[0][:120]
+    words = re.findall(r"[A-Za-z0-9]+", first_line.lower())
+    core = [word for word in words if word not in NAME_STOPWORDS] or words
+    if not core:
+        return "Aplikasi Saya"
+    return " ".join(core[:3]).title()[:48]
+
+
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

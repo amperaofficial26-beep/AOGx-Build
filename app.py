@@ -32,6 +32,7 @@ from aogx_build.chat_ui import (
     card_html,
     extract_features,
     recommend_stack,
+    run_guide_text,
     stack_label_reason,
     write_panel_html,
 )
@@ -420,8 +421,6 @@ def render_live_status(project_id: str) -> None:
             render_log_html(project_id, items=visible, fresh_from=fresh_from, animate=animate),
             unsafe_allow_html=True,
         )
-        if pending:
-            st.caption(f"Menampilkan langkah {shown} dari {len(items)}…")
 
         # Panel live penulisan file: saat sebuah baris file baru tereveal,
         # tampilkan isinya baris per baris (fade) lalu panel menutup sendiri.
@@ -449,10 +448,7 @@ def render_live_status(project_id: str) -> None:
         # supaya area bawah tidak kosong.
         if pending:
             stage = BUILD_STAGES[int((now - pace["origin"]) // PROCESS_GAP) % len(BUILD_STAGES)]
-            st.markdown(
-                loader_html(stage, f"Proses berikutnya dalam ±{int(PROCESS_GAP)} detik…"),
-                unsafe_allow_html=True,
-            )
+            st.markdown(loader_html(stage), unsafe_allow_html=True)
         elif project["status"] in RUNNING_STATUSES:
             verb, detail = current_activity(tasks)
             st.markdown(loader_html(verb, detail), unsafe_allow_html=True)
@@ -548,8 +544,21 @@ def _freeze_card(wizard: dict[str, Any]) -> None:
 
 def _cancel_wizard() -> None:
     wizard = st.session_state.pop("aogi_wizard", None)
+    st.session_state.pop("aogi_card_overlay", None)
     if isinstance(wizard, dict):
         _freeze_card(wizard)
+
+
+def _set_card_overlay(step: str) -> None:
+    """Tampilkan kartu wizard sebagai dock mengambang di atas kolom chat input.
+
+    Kartu TIDAK masuk kolom chat (bukan pesan) — muncul dari belakang composer
+    dengan animasi, lalu rontok jadi debu saat dijawab (lihat kit composer).
+    """
+    wizard = st.session_state.get("aogi_wizard")
+    if not isinstance(wizard, dict) or not step:
+        return
+    st.session_state["aogi_card_overlay"] = {"html": card_html(step, wizard), "enter": True}
 
 
 def _advance_wizard(new_step: str) -> None:
@@ -558,7 +567,7 @@ def _advance_wizard(new_step: str) -> None:
         return
     _freeze_card(wizard)
     wizard["step"] = new_step
-    append_message("assistant", "", card=new_step)
+    _set_card_overlay(new_step)
 
 
 def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: bool) -> None:
@@ -576,7 +585,7 @@ def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: 
         "unreadable": unreadable,
         "truncated": truncated,
     }
-    append_message("assistant", "", card="format")
+    _set_card_overlay("format")
 
 
 def enrich_wizard_instruction(instruction: str, wizard: dict[str, Any]) -> str:
@@ -636,6 +645,7 @@ def _finalize_wizard(*, skip: bool) -> None:
         return
     _freeze_card(wizard)
     st.session_state.pop("aogi_wizard", None)
+    st.session_state.pop("aogi_card_overlay", None)
     answers = wizard.get("answers") or {}
     instruction = str(wizard.get("instruction") or "")
     target = str(wizard.get("target") or "static-web")
@@ -721,7 +731,8 @@ def handle_prompt(
 ) -> None:
     if regen:
         # Generate ulang: pakai ulang pesan user terakhir, ganti jawaban assistant.
-        st.session_state.pop("aogi_wizard", None)  # kartu build ikut terhapus dari chat
+        st.session_state.pop("aogi_wizard", None)  # wizard kartu ikut terhapus
+        st.session_state.pop("aogi_card_overlay", None)
         messages = st.session_state["aogi_messages"]
         index = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
         if index is None:
@@ -799,6 +810,17 @@ def handle_prompt(
         append_message("assistant", "Jelaskan instruksinya sedikit lebih detail, minimal 10 karakter.")
         st.rerun()
 
+    # Alur kartu: thinking dulu (default 3 detik) — kartu muncul dari belakang
+    # kolom chat input lewat dock, bukan sebagai pesan di kolom chat.
+    think_seconds = float(st.session_state.get("aogi_think_seconds", 3.0))
+    if think_seconds > 0:
+        think_ph = st.empty()
+        think_ph.markdown(
+            f'<div class="aogi-card-dock" data-aogi-dock>{loader_html("Thinking", "Menganalisis permintaan Anda…")}</div>',
+            unsafe_allow_html=True,
+        )
+        time.sleep(think_seconds)
+        think_ph.empty()
     start_wizard(
         instruction,
         target,
@@ -834,9 +856,22 @@ def main() -> None:
                 download=ready,
                 project_id=project_id,
             )
+            if ready:
+                # Penjelasan akhir: cara menjalankan sampai langkah berikutnya.
+                append_message("assistant", run_guide_text(str(project.get("target") or "static-web")))
             notified.add(project_id)
             st.session_state["aogi_notified_projects"] = notified
             st.rerun()
+
+    # Dock kartu interaksi: melayang di belakang (di atas) kolom chat input.
+    overlay = st.session_state.get("aogi_card_overlay")
+    if isinstance(overlay, dict) and overlay.get("html"):
+        enter = ' data-aogi-enter="1"' if overlay.get("enter") else ""
+        st.markdown(
+            f'<div class="aogi-card-dock" data-aogi-dock{enter}>{overlay["html"]}</div>',
+            unsafe_allow_html=True,
+        )
+        overlay["enter"] = False  # animasi masuk hanya sekali per kartu
 
     submission = composer(key="aogx_composer", show_pills=not st.session_state["aogi_messages"])
     if isinstance(submission, dict) and submission.get("id") != st.session_state.get("aogx_last_submission"):

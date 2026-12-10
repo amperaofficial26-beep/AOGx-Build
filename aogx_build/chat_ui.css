@@ -77,4 +77,49 @@
 .aogi-card:disabled,.aogi-card.done button{pointer-events:none}
 @media(max-width:640px){.aogi-card-grid{grid-template-columns:1fr}}
 
-@media(prefers-reduced-motion:reduce){.aogi-reveal-unit{animation:none!important}.aogi-write{animation:none!important}.aogi-write-line{opacity:1;animation:none!important}}
+/* ===== Dock kartu: melayang di belakang (di atas) kolom chat input ===== */
+.aogi-card-dock{position:fixed;left:calc(50% + var(--sbw,0px)/2);transform:translateX(-50%);bottom:170px;width:min(710px,calc(100vw - 32px));z-index:998;pointer-events:auto}
+.aogi-card-dock[data-aogi-enter]{animation:aogi-dock-rise .5s cubic-bezier(.2,.85,.3,1) both}
+@keyframes aogi-dock-rise{from{opacity:0;transform:translateX(-50%) translateY(84px)}to{opacity:1;transform:translateX(-50%)}}
+
+/* Efek puzzle: potongan kartu menyusun datang dari atas & mengunci pada tempatnya. */
+.aogi-card-dock[data-aogi-enter] .aogi-card>*{animation:aogi-puzzle-in .45s cubic-bezier(.2,.85,.3,1.15) both}
+.aogi-card-dock[data-aogi-enter] .aogi-card>*:nth-child(1){animation-delay:.06s}
+.aogi-card-dock[data-aogi-enter] .aogi-card>*:nth-child(2){animation-delay:.12s}
+.aogi-card-dock[data-aogi-enter] .aogi-card>*:nth-child(3){animation-delay:.18s}
+.aogi-card-dock[data-aogi-enter] .aogi-card>*:nth-child(4){animation-delay:.24s}
+.aogi-card-dock[data-aogi-enter] .aogi-card>*:nth-child(5){animation-delay:.30s}
+.aogi-card-dock[data-aogi-enter] .aogi-card>*:nth-child(n+6){animation-delay:.36s}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*,
+.aogi-card-dock[data-aogi-enter] .aogi-card-list>*,
+.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*{animation:aogi-puzzle-in .4s cubic-bezier(.2,.85,.3,1.2) both}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*:nth-child(1),.aogi-card-dock[data-aogi-enter] .aogi-card-list>*:nth-child(1),.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*:nth-child(1){animation-delay:.26s}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*:nth-child(2),.aogi-card-dock[data-aogi-enter] .aogi-card-list>*:nth-child(2),.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*:nth-child(2){animation-delay:.31s}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*:nth-child(3),.aogi-card-dock[data-aogi-enter] .aogi-card-list>*:nth-child(3),.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*:nth-child(3){animation-delay:.36s}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*:nth-child(4),.aogi-card-dock[data-aogi-enter] .aogi-card-list>*:nth-child(4),.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*:nth-child(4){animation-delay:.41s}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*:nth-child(5),.aogi-card-dock[data-aogi-enter] .aogi-card-list>*:nth-child(5),.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*:nth-child(5){animation-delay:.46s}
+.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*:nth-child(n+6),.aogi-card-dock[data-aogi-enter] .aogi-card-list>*:nth-child(n+6),.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*:nth-child(n+6){animation-delay:.51s}
+@keyframes aogi-puzzle-in{from{opacity:0;transform:translateY(-36px) rotate(-6deg) scale(.9)}to{opacity:1;transform:none}}
+
+/* Jawaban terkirim: kartu pecah rontok ke bawah (di belakang kolom chat input). */
+.aogi-card-dock .aogi-card.aogi-shatter{pointer-events:none}
+.aogi-card-dock .aogi-card.aogi-shatter>*{animation:aogi-shatter-down .6s cubic-bezier(.4,0,.9,.6) both}
+.aogi-card-dock .aogi-card.aogi-shatter>*:nth-child(2){animation-delay:.05s}
+.aogi-card-dock .aogi-card.aogi-shatter>*:nth-child(3){animation-delay:.1s}
+.aogi-card-dock .aogi-card.aogi-shatter>*:nth-child(4){animation-delay:.15s}
+.aogi-card-dock .aogi-card.aogi-shatter>*:nth-child(5){animation-delay:.2s}
+.aogi-card-dock .aogi-card.aogi-shatter>*:nth-child(n+6){animation-delay:.25s}
+.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-grid>*,
+.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-list>*,
+.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-chips>*{animation:aogi-shatter-down .55s cubic-bezier(.4,0,.9,.6) both}
+.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-grid>*:nth-child(2),.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-list>*:nth-child(2),.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-chips>*:nth-child(2){animation-delay:.04s}
+.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-grid>*:nth-child(3),.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-list>*:nth-child(3),.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-chips>*:nth-child(3){animation-delay:.08s}
+.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-grid>*:nth-child(n+4),.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-list>*:nth-child(n+4),.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-chips>*:nth-child(n+4){animation-delay:.12s}
+@keyframes aogi-shatter-down{to{opacity:0;transform:translateY(70px) scale(.9);filter:blur(2px)}}
+
+/* Butiran debu: partikel jatuh menembus ke belakang composer (z di bawahnya). */
+.aogi-dust-layer{position:fixed;pointer-events:none;z-index:997}
+.aogi-dust-layer span{position:absolute;border-radius:50%;animation-name:aogi-dust-fall;animation-timing-function:ease-in;animation-fill-mode:both}
+@keyframes aogi-dust-fall{to{transform:translate(var(--dx,0px),150px) scale(.3);opacity:0;filter:blur(1px)}}
+
+@media(prefers-reduced-motion:reduce){.aogi-reveal-unit{animation:none!important}.aogi-write{animation:none!important}.aogi-write-line{opacity:1;animation:none!important}.aogi-card-dock,.aogi-card-dock[data-aogi-enter] .aogi-card>*,.aogi-card-dock[data-aogi-enter] .aogi-card-grid>*,.aogi-card-dock[data-aogi-enter] .aogi-card-list>*,.aogi-card-dock[data-aogi-enter] .aogi-card-chips>*,.aogi-card-dock .aogi-card.aogi-shatter>*,.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-grid>*,.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-list>*,.aogi-card-dock .aogi-card.aogi-shatter .aogi-card-chips>*{animation:none!important}.aogi-dust-layer{display:none!important}}

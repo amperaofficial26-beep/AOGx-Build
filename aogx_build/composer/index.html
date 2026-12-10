@@ -60,7 +60,7 @@ input[type=file]{display:none}
       });
       m.classList.remove('aogi-reveal');
     }
-    function scan(){ document.querySelectorAll('.aogi-msg').forEach(revealMarker); }
+    function scan(){ document.querySelectorAll('.aogi-msg').forEach(revealMarker); positionDock(); }
     function stamp(){
       document.querySelectorAll('.aogi-actions .aogi-ts').forEach(function(s){
         var ts = +s.dataset.ts;
@@ -103,11 +103,47 @@ input[type=file]{display:none}
     function aogiCardSend(payload){
       if(window.__aogiComposer && window.__aogiComposer.card) window.__aogiComposer.card(payload);
     }
+    function aogiDust(card){
+      try{
+        var rect = card.getBoundingClientRect();
+        var layer = document.createElement('div');
+        layer.className = 'aogi-dust-layer';
+        layer.style.left = rect.left + 'px';
+        layer.style.top = rect.top + 'px';
+        layer.style.width = rect.width + 'px';
+        layer.style.height = rect.height + 'px';
+        for(var i = 0; i < 30; i++){
+          var p = document.createElement('span');
+          var size = 2 + Math.random() * 4;
+          p.style.left = (Math.random() * 100) + '%';
+          p.style.top = (Math.random() * 100) + '%';
+          p.style.width = size + 'px';
+          p.style.height = size + 'px';
+          p.style.background = Math.random() < 0.3 ? '#c4b5fd' : '#9a99a6';
+          p.style.setProperty('--dx', Math.round(Math.random() * 44 - 22) + 'px');
+          p.style.animationDuration = (0.6 + Math.random() * 0.5) + 's';
+          p.style.animationDelay = (Math.random() * 0.18) + 's';
+          layer.appendChild(p);
+        }
+        document.body.appendChild(layer);
+        setTimeout(function(){ if(layer.parentNode) layer.parentNode.removeChild(layer); }, 1500);
+      }catch(err){}
+    }
+    function positionDock(){
+      var dock = document.querySelector('.aogi-card-dock');
+      if(!dock) return;
+      var iframe = document.querySelector('iframe[title$="aogx_composer"]');
+      var comp = iframe && iframe.closest('[data-testid="stElementContainer"]');
+      if(!comp) return;
+      var top = comp.getBoundingClientRect().top;
+      dock.style.bottom = Math.max(96, window.innerHeight - top + 14) + 'px';
+    }
     document.addEventListener('click', function(e){
       var t = e.target;
       if(!t || !t.closest) return;
       var card = t.closest('.aogi-card');
       if(card && !card.classList.contains('done')){
+        if(card.classList.contains('aogi-sending')) return;
         var step = card.dataset.step;
         var opt = t.closest('.aogi-card-opt, .aogi-card-li, .aogi-card-chip');
         if(opt && opt.dataset.step === step && !opt.disabled){
@@ -132,16 +168,27 @@ input[type=file]{display:none}
         if(act && act.dataset.step === step && !act.disabled){
           var a = act.dataset.act;
           if(a === 'recommend'){ aogiCardSend({step:step, value:'recommend'}); return; }
-          if(a === 'skip'){ aogiCardSend({step:step, value:'__skip'}); return; }
-          if(a === 'confirm'){
-            if(step === 'features'){ aogiCardSend({step:'features', value:'__confirm'}); return; }
-            var sel = card.querySelector('.aogi-card-opt.selected, .aogi-card-li.selected');
-            if(!sel) return;
-            var extras = [];
-            card.querySelectorAll('.aogi-card-chip.selected').forEach(function(c){ extras.push(c.dataset.value); });
-            aogiCardSend({step:step, value:sel.dataset.value, extra:extras});
-            return;
+          var payload = null;
+          if(a === 'skip'){ payload = {step:step, value:'__skip'}; }
+          else if(a === 'confirm'){
+            if(step === 'features'){ payload = {step:'features', value:'__confirm'}; }
+            else {
+              var sel = card.querySelector('.aogi-card-opt.selected, .aogi-card-li.selected');
+              if(!sel) return;
+              var extras = [];
+              card.querySelectorAll('.aogi-card-chip.selected').forEach(function(c){ extras.push(c.dataset.value); });
+              payload = {step:step, value:sel.dataset.value, extra:extras};
+            }
           }
+          if(payload){
+            // Jawaban final: kartu pecah jadi butiran debu yang rontok ke bawah
+            // (di belakang kolom chat input) — payload menyusul setelah animasi.
+            card.classList.add('aogi-sending');
+            aogiDust(card);
+            card.classList.add('aogi-shatter');
+            setTimeout(function(){ aogiCardSend(payload); }, 700);
+          }
+          return;
         }
         return;
       }
