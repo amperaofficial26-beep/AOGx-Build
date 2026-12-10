@@ -1,23 +1,177 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><style>
-*{box-sizing:border-box}body{margin:0;font:14px system-ui,-apple-system,sans-serif;color:#eee;background:transparent}.wrap{padding:4px 4px 6px}.box{background:linear-gradient(#1a1a1d,#1a1a1d) padding-box,linear-gradient(115deg,#eee,#a989ff 47%,#e052ed) border-box;border:2px solid transparent;border-radius:22px;box-shadow:0 0 22px #a842ee33,0 0 2px #ffffff22;padding:15px 17px 10px;min-height:122px}textarea{width:100%;height:40px;resize:none;background:transparent;border:0;outline:0;color:#f6f6f8;font:14px system-ui;line-height:1.45}textarea::placeholder{color:#85858b}.bar{display:flex;align-items:center;gap:6px}.spacer{flex:1}button{border:0;cursor:pointer;color:#dedee3;background:transparent;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;width:34px;height:34px;font-size:22px}button:hover,button:focus-visible{background:#38383e;outline:none}button.send{background:#f5f5f6;color:#17171a;font-size:22px;font-weight:600}button.send:hover{background:#dcd7ef}button.active{color:#e774f4;background:#3a283e}svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.panel{background:#242428;border:1px solid #49454e;border-radius:15px;padding:12px;margin-bottom:8px;display:none}.panel.open{display:block}.panel button.option{width:100%;height:auto;border-radius:8px;justify-content:flex-start;font-size:13px;padding:8px;text-align:left}.panel label{display:block;color:#bdb9c4;font-size:12px;margin:2px 0 5px}.panel select{width:100%;background:#18181b;color:#eee;border:1px solid #56515e;border-radius:8px;padding:7px;margin-bottom:8px}.note{font-size:11px;color:#a7a3ad;line-height:1.4}.files{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 5px}.chip{background:#343139;border-radius:10px;padding:4px 7px;font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip button{width:18px;height:18px;font-size:15px;margin-left:4px}.status{font-size:11px;color:#d3a4ed;margin:0 0 4px}.pills{display:flex;flex-wrap:wrap;gap:8px;margin:14px 2px 4px}.pills.hidden{display:none}button.pill{width:auto;height:auto;border-radius:999px;font-size:13px;font-weight:500;padding:9px 17px;background:#24242a;color:#a5a5ad;border:1px solid #2c2c33}button.pill:hover,button.pill:focus-visible{background:#2f2f37;color:#ececf0}input[type=file]{display:none}
+*{box-sizing:border-box}
+html,body{margin:0;font:14px system-ui,-apple-system,sans-serif;color:#eee;background:transparent;pointer-events:none}
+.wrap{position:relative;padding:124px 4px 6px}
+.box{position:relative;background:linear-gradient(#1a1a1d,#1a1a1d) padding-box,linear-gradient(115deg,#eee,#a989ff 47%,#e052ed) border-box;border:2px solid transparent;border-radius:22px;box-shadow:0 0 22px #a842ee33,0 0 2px #ffffff22;height:146px;min-height:146px;padding:56px 17px 12px;pointer-events:auto}
+.top{position:absolute;top:9px;left:15px;right:15px;max-height:42px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+textarea{width:100%;height:40px;resize:none;background:transparent;border:0;outline:0;color:#f6f6f8;font:14px system-ui;line-height:1.45}
+textarea::placeholder{color:#85858b}
+.bar{display:flex;align-items:center;gap:6px}
+.spacer{flex:1}
+button{border:0;cursor:pointer;color:#dedee3;background:transparent;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;width:34px;height:34px;font-size:22px}
+button:hover,button:focus-visible{background:#38383e;outline:none}
+button.send{background:#f5f5f6;color:#17171a;font-size:22px;font-weight:600}
+button.send:hover{background:#dcd7ef}
+button.active{color:#e774f4;background:#3a283e}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.panel{position:absolute;top:6px;left:8px;right:8px;height:112px;overflow-y:auto;background:#242428;border:1px solid #49454e;border-radius:15px;padding:8px 10px;margin:0;display:none;z-index:5;pointer-events:auto}
+.panel.open{display:block;animation:aogi-pop .16s ease both}
+@keyframes aogi-pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.wrap.interactive{pointer-events:auto}
+.panel button.option{width:100%;height:auto;border-radius:8px;justify-content:flex-start;font-size:12.5px;padding:6px 8px;text-align:left;margin-bottom:4px}
+.panel label{display:block;color:#bdb9c4;font-size:11px;margin:0 0 4px}
+.panel select{width:100%;background:#18181b;color:#eee;border:1px solid #56515e;border-radius:8px;padding:6px;font-size:12.5px}
+.panel .sels{display:flex;gap:8px}
+.panel .sels>div{flex:1;min-width:0}
+.note{font-size:10.5px;color:#a7a3ad;line-height:1.35;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.files{display:flex;gap:6px;flex-wrap:wrap;margin:0}
+.chip{background:#343139;border-radius:10px;padding:4px 7px;font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{width:18px;height:18px;font-size:15px;margin-left:4px}
+.status{font-size:11px;color:#d3a4ed;margin:0}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:14px 2px 4px;pointer-events:auto}
+.pills.hidden{display:none}
+button.pill{width:auto;height:auto;border-radius:999px;font-size:13px;font-weight:500;padding:9px 17px;background:#24242a;color:#a5a5ad;border:1px solid #2c2c33}
+button.pill:hover,button.pill:focus-visible{background:#2f2f37;color:#ececf0}
+input[type=file]{display:none}
+@media(prefers-reduced-motion:reduce){.panel.open{animation:none}}
 </style></head><body><div class="wrap">
-<div id="attach" class="panel"><button class="option" id="pickFile">＋ &nbsp; Pilih file atau gambar</button><button class="option" id="pickCamera">▣ &nbsp; Ambil foto dengan kamera</button><div class="note">Maksimal 10 file dan 3 MB total. File teks dibaca hingga 20.000 karakter total. Gambar ditampilkan di chat, tetapi belum dapat dianalisis oleh backend.</div></div>
-<div id="settings" class="panel"><label for="mode">Mode percakapan</label><select id="mode"><option value="auto">Otomatis · Chat / Build</option><option value="chat">Chat</option><option value="build">Build</option></select><label for="target">Target build</label><select id="target"><option value="static-web">Static Web</option><option value="streamlit-github">Streamlit</option><option value="flask">Flask</option><option value="fastapi">FastAPI</option><option value="react">React / Vite</option><option value="nextjs">Next.js</option></select><div class="note">Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.</div></div>
-<div class="box"><div class="files" id="files"></div><div class="status" id="status" role="status"></div><textarea id="text" placeholder="Ask anything..." aria-label="Pesan" rows="2"></textarea><div class="bar"><button id="plus" title="Lampirkan file atau foto" aria-label="Lampirkan file atau foto">＋</button><button id="gear" title="Pengaturan chat dan build" aria-label="Pengaturan chat dan build"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg></button><span class="spacer"></span><button id="mic" title="Dikte" aria-label="Mulai dikte"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></button><button class="send" id="send" title="Kirim" aria-label="Kirim pesan">↑</button></div></div>
+<div id="attach" class="panel"><button class="option" id="pickFile">＋ &nbsp; Pilih file atau gambar</button><button class="option" id="pickCamera">▣ &nbsp; Ambil foto dengan kamera</button><div class="note" title="Maksimal 10 file dan 3 MB total. File teks dibaca hingga 20.000 karakter total. Gambar ditampilkan di chat, tetapi belum dapat dianalisis oleh backend.">Maksimal 10 file dan 3 MB total. File teks dibaca hingga 20.000 karakter total. Gambar ditampilkan di chat, tetapi belum dapat dianalisis oleh backend.</div></div>
+<div id="settings" class="panel"><div class="sels"><div><label for="mode">Mode percakapan</label><select id="mode"><option value="auto">Otomatis · Chat / Build</option><option value="chat">Chat</option><option value="build">Build</option></select></div><div><label for="target">Target build</label><select id="target"><option value="static-web">Static Web</option><option value="streamlit-github">Streamlit</option><option value="flask">Flask</option><option value="fastapi">FastAPI</option><option value="react">React / Vite</option><option value="nextjs">Next.js</option></select></div></div><div class="note" title="Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.">Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.</div></div>
+<div class="box"><div class="top"><div class="files" id="files"></div><div class="status" id="status" role="status"></div></div><textarea id="text" placeholder="Ask anything..." aria-label="Pesan" rows="2"></textarea><div class="bar"><button id="plus" title="Lampirkan file atau foto" aria-label="Lampirkan file atau foto">＋</button><button id="gear" title="Pengaturan chat dan build" aria-label="Pengaturan chat dan build"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg></button><span class="spacer"></span><button id="mic" title="Dikte" aria-label="Mulai dikte"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></button><button class="send" id="send" title="Kirim" aria-label="Kirim pesan">↑</button></div></div>
 <div class="pills" id="pills"><button class="pill" data-fill="/streamlit+github ">/streamlit+github</button><button class="pill" data-fill="/html ">/html</button><button class="pill" data-send="Beri aku beberapa ide aplikasi berguna yang bisa dibuat." data-mode="chat">ide aplikasi berguna</button><button class="pill" data-fill="Buatkan rencana untuk ">Rencana</button></div>
-<input id="file" type="file" multiple><input id="camera" type="file" accept="image/*" capture="environment"></div><script>
+<input id="file" type="file" multiple><input id="camera" type="file" accept="image/*" capture="environment"></div>
+<script type="text/plain" id="chat-ui-src">
+(function(){
+  try{
+    if(window.__aogiChatUi) return;
+    window.__aogiChatUi = true;
+    var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
+    function revealMarker(m){
+      if(!m.classList.contains('aogi-reveal')) return;
+      var wrap = m.closest('[data-testid="stMarkdown"]');
+      var el = wrap && wrap.nextElementSibling;
+      if(!el || !el.matches('[data-testid="stMarkdown"]')) return;
+      var i = 0;
+      el.querySelectorAll(SEL).forEach(function(u){
+        if(u.querySelector(SEL)) return;
+        u.classList.add('aogi-reveal-unit');
+        u.style.animationDelay = (i * 0.2).toFixed(2) + 's';
+        i += 1;
+      });
+      m.classList.remove('aogi-reveal');
+    }
+    function scan(){ document.querySelectorAll('.aogi-msg').forEach(revealMarker); }
+    function stamp(){
+      document.querySelectorAll('.aogi-actions .aogi-ts').forEach(function(s){
+        var ts = +s.dataset.ts;
+        if(!ts) return;
+        var d = (Date.now() - ts) / 1000;
+        var t = 'baru saja';
+        if(d >= 86400) t = Math.floor(d / 86400) + ' hari yang lalu';
+        else if(d >= 3600) t = Math.floor(d / 3600) + ' jam yang lalu';
+        else if(d >= 60) t = Math.floor(d / 60) + ' menit yang lalu';
+        s.textContent = t;
+      });
+    }
+    function precedingMarker(bar){
+      var found = null;
+      document.querySelectorAll('.aogi-msg').forEach(function(m){
+        if(m.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING) found = m;
+      });
+      return found;
+    }
+    function messageText(bar){
+      var m = precedingMarker(bar);
+      if(!m) return '';
+      var wrap = m.closest('[data-testid="stMarkdown"]');
+      var el = wrap && wrap.nextElementSibling;
+      return (el && el.matches('[data-testid="stMarkdown"]')) ? el.textContent : '';
+    }
+    function copyText(t){
+      if(navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+      return new Promise(function(resolve, reject){
+        var ta = document.createElement('textarea');
+        ta.value = t;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try{ document.execCommand('copy'); resolve(); }catch(err){ reject(err); }
+        finally{ ta.remove(); }
+      });
+    }
+    document.addEventListener('click', function(e){
+      var b = e.target && e.target.closest ? e.target.closest('.aogi-actions button[data-act]') : null;
+      if(!b) return;
+      var act = b.dataset.act;
+      var bar = b.closest('.aogi-actions');
+      if(act === 'copy'){
+        var text = messageText(bar);
+        if(!text) return;
+        copyText(text).then(function(){
+          b.classList.add('done');
+          setTimeout(function(){ b.classList.remove('done'); }, 900);
+        });
+        return;
+      }
+      if(act === 'speak'){
+        if(!window.speechSynthesis) return;
+        if(window.speechSynthesis.speaking){
+          window.speechSynthesis.cancel();
+          b.classList.remove('active');
+          return;
+        }
+        var u = new SpeechSynthesisUtterance(messageText(bar));
+        u.lang = 'id-ID';
+        u.onend = u.onerror = function(){ b.classList.remove('active'); };
+        b.classList.add('active');
+        window.speechSynthesis.speak(u);
+        return;
+      }
+      if(act === 'up' || act === 'down'){
+        var other = bar.querySelector(act === 'up' ? '[data-act="down"]' : '[data-act="up"]');
+        var on = !b.classList.contains('active');
+        b.classList.toggle('active', on);
+        if(other) other.classList.remove('active');
+        return;
+      }
+      if(act === 'regen'){
+        var users = [];
+        document.querySelectorAll('.aogi-msg[data-role="user"]').forEach(function(m){ users.push(m); });
+        var last = users[users.length - 1];
+        if(!last) return;
+        var wrap = last.closest('[data-testid="stMarkdown"]');
+        var el = wrap && wrap.nextElementSibling;
+        var t = (el && el.matches('[data-testid="stMarkdown"]')) ? el.textContent.trim() : '';
+        if(t && window.__aogiComposer && window.__aogiComposer.send) window.__aogiComposer.send(t, 'chat', true);
+        return;
+      }
+    }, false);
+    scan();
+    stamp();
+    setInterval(scan, 400);
+    setInterval(stamp, 30000);
+  }catch(err){ /* UI kit tidak boleh merusak halaman */ }
+})();
+</script>
+<script>
 const $=id=>document.getElementById(id);let files=[],recognition=null, listening=false;const max=3*1024*1024;
 function post(type,extra={}){parent.postMessage({isStreamlitMessage:true,type,...extra},'*')}
 function resize(){post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)})}
 function status(s){$('status').textContent=s;resize()}
-function toggle(id){const p=$(id),open=!p.classList.contains('open');$('attach').classList.remove('open');$('settings').classList.remove('open');p.classList.toggle('open',open);resize()}
+function syncWrap(){const any=$('attach').classList.contains('open')||$('settings').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any)}
+function closePanels(){$('attach').classList.remove('open');$('settings').classList.remove('open');syncWrap();resize()}
+function toggle(id){const p=$(id),open=!p.classList.contains('open');$('attach').classList.remove('open');$('settings').classList.remove('open');p.classList.toggle('open',open);syncWrap();resize()}
 $('plus').onclick=()=>toggle('attach');$('gear').onclick=()=>toggle('settings');$('pickFile').onclick=()=>$('file').click();$('pickCamera').onclick=()=>$('camera').click();
+document.querySelector('.wrap').addEventListener('click',e=>{if(e.target===e.currentTarget)closePanels()});
 function showFiles(){$('files').replaceChildren();files.forEach((f,i)=>{let chip=document.createElement('span');chip.className='chip';chip.append(document.createTextNode(f.name));let b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Hapus '+f.name);b.onclick=()=>{files.splice(i,1);showFiles()};chip.append(b);$('files').append(chip)});resize()}
 async function addFiles(list){for(const f of list){if(files.length>=10){status('Maksimal 10 lampiran.');break}if(f.size>max||files.reduce((n,x)=>n+x.size,0)+f.size>max){status('Total lampiran maksimal 3 MB.');break}const data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)});files.push({name:f.name,type:f.type,size:f.size,data})}showFiles()}
 for(const id of ['file','camera'])$(id).onchange=async e=>{try{await addFiles(e.target.files)}catch{status('Lampiran tidak dapat dibaca.')}e.target.value=''};
 $('mic').onclick=()=>{const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){status('Dikte tidak didukung browser ini. Coba Chrome dan izinkan mikrofon.');return}if(listening){recognition.stop();return}recognition=new Speech();recognition.lang='id-ID';recognition.interimResults=false;recognition.continuous=true;recognition.onstart=()=>{listening=true;$('mic').classList.add('active');status('Mendengarkan... tekan mikrofon untuk berhenti.')};recognition.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)$('text').value+=($('text').value?' ':'')+e.results[i][0].transcript};recognition.onerror=e=>status('Dikte gagal: '+e.error+'. Periksa izin mikrofon.');recognition.onend=()=>{listening=false;$('mic').classList.remove('active');if($('status').textContent.startsWith('Mendengarkan'))status('');resize()};try{recognition.start()}catch{status('Mikrofon tidak dapat dimulai.')}};
-function send(over){over=over&&over.text?over:null;let text=over?over.text:$('text').value.trim();if(!text&&!files.length)return;if(listening)recognition.stop();post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),text,files,mode:over&&over.mode?over.mode:$('mode').value,target:$('target').value},dataType:'json'});$('text').value='';files=[];showFiles();$('attach').classList.remove('open');$('settings').classList.remove('open');status('')}
+function send(over){over=over&&over.text?over:null;let text=over?over.text:$('text').value.trim();if(!text&&!files.length)return;if(listening)recognition.stop();post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),text,files,mode:over&&over.mode?over.mode:$('mode').value,target:$('target').value,regen:!!(over&&over.regen)},dataType:'json'});$('text').value='';files=[];showFiles();$('attach').classList.remove('open');$('settings').classList.remove('open');syncWrap();status('')}
 $('send').onclick=()=>send();$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
 document.querySelectorAll('.pill').forEach(b=>b.onclick=()=>{if(b.dataset.send){send({text:b.dataset.send,mode:b.dataset.mode})}else{const t=$('text');t.value=b.dataset.fill;t.focus();t.setSelectionRange(t.value.length,t.value.length)}});
-window.addEventListener('message',e=>{if(e.data.type==='streamlit:render'){const a=e.data.args||{};$('pills').classList.toggle('hidden',a.show_pills===false);resize()}});post('streamlit:componentReady',{apiVersion:1});resize();
+window.addEventListener('message',e=>{if(e.data.type==='streamlit:render'){const a=e.data.args||{};$('pills').classList.toggle('hidden',a.show_pills===false);resize()}});
+post('streamlit:componentReady',{apiVersion:1});resize();
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})}};if(!window.parent.__aogiChatUi){window.parent.__aogiChatUi=true;const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>
