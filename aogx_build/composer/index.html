@@ -43,8 +43,8 @@ input[type=file]{display:none}
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
-    if(window.__aogiChatUi) return;
-    window.__aogiChatUi = true;
+    if(window.__aogiChatUi === 'v2') return;
+    window.__aogiChatUi = 'v2';
     var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
     function revealMarker(m){
       if(!m.classList.contains('aogi-reveal')) return;
@@ -217,5 +217,5 @@ $('send').onclick=()=>send();$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shif
 document.querySelectorAll('.pill').forEach(b=>b.onclick=()=>{if(b.dataset.send){send({text:b.dataset.send,mode:b.dataset.mode})}else{const t=$('text');t.value=b.dataset.fill;t.focus();t.setSelectionRange(t.value.length,t.value.length)}});
 window.addEventListener('message',e=>{if(e.data.type==='streamlit:render'){const a=e.data.args||{};$('pills').classList.toggle('hidden',a.show_pills===false);resize()}});
 post('streamlit:componentReady',{apiVersion:1});resize();
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(!window.parent.__aogiChatUi){window.parent.__aogiChatUi=true;const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v2'){window.parent.__aogiKitInjected='v2';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>
