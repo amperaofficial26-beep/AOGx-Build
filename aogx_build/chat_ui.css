@@ -23,4 +23,16 @@
 .aogi-file-name{font-size:13px;color:#e9e8ef;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aogi-file-meta{font-size:11px;color:#83838d;flex:none}
 
-@media(prefers-reduced-motion:reduce){.aogi-reveal-unit{animation:none!important}}
+/* ===== Panel live penulisan file: baris muncul lalu panel tertutup sendiri ===== */
+@keyframes aogi-write-life{
+  0%{opacity:0;max-height:900px;transform:translateY(6px)}
+  5%{opacity:1;transform:none}
+  86%{opacity:1;max-height:900px}
+  100%{opacity:0;max-height:0;margin:0;padding-top:0;padding-bottom:0;transform:scale(.98)}
+}
+.aogi-write{margin:8px 0 6px;padding:10px 14px;border:1px solid rgba(167,139,250,.28);border-radius:14px;background:linear-gradient(180deg,rgba(30,28,44,.92),rgba(20,20,26,.92));overflow:hidden;animation:aogi-write-life var(--aogi-write-dur,4s) ease both}
+.aogi-write>.aogi-loader{margin:0 0 6px}
+.aogi-write-body{display:flex;flex-direction:column;gap:2px}
+.aogi-write-line{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfc9f2;white-space:pre-wrap;word-break:break-word;opacity:0;animation:aogi-line-in .4s ease both}
+
+@media(prefers-reduced-motion:reduce){.aogi-reveal-unit{animation:none!important}.aogi-write{animation:none!important}.aogi-write-line{opacity:1;animation:none!important}}
