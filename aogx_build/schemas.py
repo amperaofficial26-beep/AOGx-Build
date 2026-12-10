@@ -111,5 +111,5 @@ class ProviderView(BaseModel):
 class HealthView(BaseModel):
     status: str
     version: str
-    sandbox_backend: str
+    execution: str
     timestamp: datetime

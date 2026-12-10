@@ -29,7 +29,7 @@ class TargetAdapter:
     def acceptance_checks(self, specification: dict[str, Any]) -> list[dict[str, str]]:
         features = specification.get("features") or []
         checks = [
-            {"id": "AC-001", "description": "Application starts and responds over HTTP", "kind": "smoke"},
+            {"id": "AC-001", "description": "Application entry point and structure are complete for manual verification", "kind": "manual"},
             {"id": "AC-002", "description": "Required project files and documentation exist", "kind": "files"},
         ]
         for index, feature in enumerate(features, start=3):

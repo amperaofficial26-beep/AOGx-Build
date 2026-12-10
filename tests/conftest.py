@@ -4,8 +4,6 @@ import os
 import tempfile
 
 os.environ["AOGI_DATA_DIR"] = tempfile.mkdtemp(prefix="aogi-tests-")
-os.environ["AOGI_ALLOW_LOCAL_SANDBOX"] = "1"
-os.environ["AOGI_SANDBOX_BACKEND"] = "restricted-local"
 
 from cryptography.fernet import Fernet
 

@@ -99,11 +99,11 @@ class ProjectManagerAgent(BaseAgent):
         name = context.project.get("name") or self._infer_name(context.project["instruction"], target.name)
         slug = slugify(name)
         acceptance = [
-            {"id": "AC-001", "description": "Aplikasi berhasil dimulai dan merespons request HTTP.", "kind": "smoke"},
+            {"id": "AC-001", "description": "Struktur aplikasi dan entry point lengkap; dijalankan dan diverifikasi manual oleh pengguna.", "kind": "manual"},
             {"id": "AC-002", "description": "File proyek, manifest, README, dan panduan deployment tersedia.", "kind": "files"},
         ]
         for index, feature in enumerate(features, start=3):
-            acceptance.append({"id": f"AC-{index:03d}", "description": f"{feature} diimplementasikan dan diverifikasi oleh test nyata.", "kind": "feature"})
+            acceptance.append({"id": f"AC-{index:03d}", "description": f"{feature} diimplementasikan dan diverifikasi oleh analisis kode.", "kind": "feature"})
         assumptions = [
             f"Target awal menggunakan {target.name}.",
             "Tidak ada tindakan push atau deployment eksternal tanpa persetujuan pengguna.",

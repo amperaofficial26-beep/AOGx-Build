@@ -18,7 +18,7 @@ def test_streamlit_chat_console_loads_without_exception():
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
     assert not app.exception
     assert len(app.get("component_instance")) == 1
-    assert any("Mau ngobrol atau membuat aplikasi?" in item.value for item in app.markdown)
+    assert any("Want to build an app or design something today?" in item.value for item in app.markdown)
 
 
 def test_normal_chat_does_not_create_project():
@@ -54,7 +54,7 @@ def test_binary_attachment_is_not_claimed_to_be_read():
 
 
 def test_build_mode_uses_target_and_file_context(monkeypatch):
-    import aogx_build.api.routes as routes
+    from aogx_build.api import routes
 
     captured = {}
 

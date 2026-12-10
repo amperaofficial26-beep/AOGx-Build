@@ -5,9 +5,8 @@ import binascii
 from pathlib import Path
 from typing import Any
 
-import streamlit.components.v1 as components
-
 import streamlit as st
+import streamlit.components.v1 as components
 
 from aogx_build.api.routes import (
     create_project,
@@ -17,7 +16,8 @@ from aogx_build.api.routes import (
     project_tasks,
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
-from aogx_build.live_log import current_activity, load_css as load_live_log_css, loader_html, render_log_html
+from aogx_build.live_log import current_activity, loader_html, render_log_html
+from aogx_build.live_log import load_css as load_live_log_css
 from aogx_build.schemas import ProjectCreate
 from aogx_build.sidebar import render_sidebar
 from aogx_build.streamlit_config import apply_streamlit_secrets
@@ -83,12 +83,10 @@ def environment_notices() -> list[str]:
     """Runtime warnings shown only while a build runs, not on the welcome screen."""
     if "aogi_notices" not in st.session_state:
         current = health()
-        sandbox = current.get("sandbox") or {}
         notices = []
         if not current.get("providers_configured"):
             notices.append("Mode deterministic aktif: provider AI belum dikonfigurasi.")
-        if not sandbox.get("full_isolation"):
-            notices.append("Sandbox tidak berjalan dengan isolasi penuh; eksekusi kode bisa terbatas.")
+        notices.append("Sistem menganalisis kode tanpa menjalankan aplikasi; verifikasi manual Anda tetap diperlukan.")
         st.session_state["aogi_notices"] = notices
     return st.session_state["aogi_notices"]
 

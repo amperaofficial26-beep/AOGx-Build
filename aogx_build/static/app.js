@@ -1,7 +1,7 @@
 const state = {
   projects: [], project: null, tasks: [], tests: [], bugs: [], research: [], files: [], release: null,
   providers: [], routes: {}, usage: null, models: {}, view: 'workspace', events: [], lastEventId: 0,
-  eventSource: null, selectedFile: null, refreshTimer: null, previewUrl: null, targets: []
+  eventSource: null, selectedFile: null, refreshTimer: null, targets: []
 };
 
 const $ = (id) => document.getElementById(id);
@@ -37,7 +37,7 @@ async function init() {
   try {
     const [health, projects, targets] = await Promise.all([api('/api/health'), api('/api/projects'), api('/api/targets')]);
     state.projects = projects; state.targets = targets;
-    $('sandbox-label').textContent = health.sandbox.full_isolation ? `Sandbox ${health.sandbox.backend}` : `Sandbox ${health.sandbox.backend} · dev only`;
+    $('mode-label').textContent = 'Analisis kode · tanpa eksekusi aplikasi';
     $('target-select').innerHTML = targets.map((target) => `<option value="${esc(target.id)}">${esc(target.name)}</option>`).join('');
     renderProjectSelect();
     if (projects.length) await selectProject(projects[0].id);
@@ -107,7 +107,7 @@ function renderProjectSelect() {
 
 async function selectProject(projectId) {
   closeStream();
-  state.project = null; state.events = []; state.lastEventId = 0; state.selectedFile = null; state.previewUrl = null;
+  state.project = null; state.events = []; state.lastEventId = 0; state.selectedFile = null;
   await refreshProject(true);
   openStream(projectId);
   renderProjectSelect();
@@ -203,7 +203,7 @@ function renderWorkspace() {
 }
 
 function renderAgents() {
-  const names = {project_manager:'PM',researcher:'RS',architect:'AR',developer:'DEV',integration:'INT',code_reviewer:'REV',testing_engineer:'QA',debugging:'DBG',release_manager:'REL'};
+  const names = {project_manager:'PM',researcher:'RS',architect:'AR',developer:'DEV',integration:'INT',code_reviewer:'REV',testing_engineer:'ANA',debugging:'DBG',release_manager:'REL'};
   $('agent-grid').innerHTML = state.tasks.map((task) => `<article class="agent-card ${task.status}"><div class="agent-top"><div class="agent-avatar">${names[task.agent] || 'AI'}</div><span class="status-pill ${task.status}">${esc(statusLabel(task.status))}</span></div><h3>${esc(task.name.replaceAll('_',' '))}</h3><p>${esc(task.description)}</p><div class="agent-meta"><div><span>Provider / model</span><strong>${esc(task.provider || task.model || 'local / deterministic')}</strong></div><div><span>Attempt</span><strong>${task.attempts}/${task.max_attempts}</strong></div><div><span>Durasi</span><strong>${duration(task.duration_ms)}</strong></div><div><span>Dependency</span><strong>${esc((task.dependencies || []).join(', ') || '—')}</strong></div>${task.error?`<div><span>Error</span><strong class="fail">${esc(task.error.slice(0,120))}</strong></div>`:''}</div></article>`).join('') || '<div class="empty-panel">Belum ada agent task.</div>';
 }
 
@@ -242,8 +242,8 @@ function renderTesting() {
   const passed = state.tests.filter((test) => test.status === 'passed').length;
   const failed = state.tests.filter((test) => test.status === 'failed').length;
   const openBugs = state.bugs.filter((bug) => bug.status === 'open').length;
-  $('testing-metrics').innerHTML = [['Test lulus',passed,'',true],['Test gagal',failed,'',false],['Bug terbuka',openBugs,'',false],['Total bukti',state.tests.length,'record pengujian',false]].map(([label,value,note,accent]) => `<article class="metric-card ${accent?'accent':''}"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join('');
-  $('test-list').innerHTML = state.tests.map((test) => { const category = test.command?.category || 'test'; const command = Array.isArray(test.command?.command) ? test.command.command.join(' ') : test.command?.feature || ''; return `<div class="test-item ${test.status}"><div class="test-summary"><span class="test-icon">${test.status==='passed'?'✓':'!'}</span><div><strong>${esc(category)} · ${esc(command)}</strong><small>exit ${test.exit_code ?? '—'} · ${duration(test.duration_ms)} · ${esc(dateLabel(test.created_at))}</small></div><span class="badge">${esc(test.status)}</span></div><pre class="test-output">${esc(test.output || '')}</pre></div>`; }).join('') || '<div class="empty-panel">Belum ada test yang dijalankan.</div>';
+  $('testing-metrics').innerHTML = [['Analisis lulus',passed,'',true],['Analisis gagal',failed,'',false],['Bug terbuka',openBugs,'',false],['Total bukti',state.tests.length,'record analisis',false]].map(([label,value,note,accent]) => `<article class="metric-card ${accent?'accent':''}"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join('');
+  $('test-list').innerHTML = state.tests.map((test) => { const category = test.command?.category || 'analysis'; const command = Array.isArray(test.command?.command) ? test.command.command.join(' ') : test.command?.feature || ''; return `<div class="test-item ${test.status}"><div class="test-summary"><span class="test-icon">${test.status==='passed'?'✓':'!'}</span><div><strong>${esc(category)} · ${esc(command)}</strong><small>exit ${test.exit_code ?? '—'} · ${duration(test.duration_ms)} · ${esc(dateLabel(test.created_at))}</small></div><span class="badge">${esc(test.status)}</span></div><pre class="test-output">${esc(test.output || '')}</pre></div>`; }).join('') || '<div class="empty-panel">Belum ada analisis kode.</div>';
   $('bug-list').innerHTML = state.bugs.map((bug) => `<article class="bug-item"><div class="bug-top"><span class="severity ${bug.severity}">${esc(bug.severity)}</span><span class="badge">${esc(bug.status)}</span></div><strong>${esc(bug.title)}</strong><p>${esc((bug.description || '').slice(0,500))}</p></article>`).join('') || '<div class="empty-panel">Tidak ada bug tercatat.</div>';
 }
 
@@ -311,23 +311,14 @@ function renderRelease() {
   $('release-status').textContent = gate.status || statusLabel(state.project?.status);
   $('release-status').className = `status-pill ${gate.ready?'ready_for_release':'needs_attention'}`;
   $('release-checks').innerHTML = Object.keys(gate.checks || {}).length ? Object.entries(gate.checks).map(([key,value]) => `<div class="release-check ${value?'':'fail'}"><span class="check-icon">${value?'✓':'!'}</span><div><strong>${esc(key.replaceAll('_',' '))}</strong><small>${value?'Terpenuhi berdasarkan bukti backend':'Belum terpenuhi'}</small></div><b class="${value?'pass':'fail'}">${value?'PASS':'FAIL'}</b></div>`).join('') : '<div class="empty-panel">Quality gate belum tersedia.</div>';
-  $('release-actions').innerHTML = `<button class="button primary" data-action="download">Unduh source ZIP</button><button class="button secondary" data-action="preview">${state.previewUrl?'Buka preview':'Jalankan preview'}</button>${state.previewUrl?`<a class="button secondary" href="${state.previewUrl}" target="_blank" rel="noreferrer">Preview di tab baru</a><button class="button ghost" data-action="stop-preview">Stop preview</button>`:''}<div class="note-item"><strong>External actions</strong>Push dan deployment tidak dilakukan tanpa izin eksplisit.</div>`;
+  $('release-actions').innerHTML = `<button class="button primary" data-action="download">Unduh source ZIP</button><div class="note-item"><strong>Verifikasi manual</strong>Sistem tidak menjalankan aplikasi; unduh hasilnya, jalankan, dan uji sendiri di mesin Anda.</div><div class="note-item"><strong>External actions</strong>Push dan deployment tidak dilakukan tanpa izin eksplisit.</div>`;
   const limitations = gate.limitations || state.project?.specification?.assumptions || [];
   $('release-notes').innerHTML = (limitations.length?limitations:['Belum ada keterbatasan yang dicatat.']).map((item)=>`<div class="note-item">${esc(item)}</div>`).join('') + `<div class="note-item"><strong>Status klaim</strong>${esc(gate.status || 'Belum dievaluasi')}. Aplikasi tidak pernah dilabeli “sempurna” atau “bebas bug”; status hanya mencerminkan pemeriksaan yang tercatat.</div>`;
 }
 
 async function releaseAction(event) {
   const button = event.target.closest('[data-action]'); if (!button || !state.project) return;
-  const action = button.dataset.action;
-  if (action === 'download') return downloadProject();
-  try {
-    if (action === 'preview') {
-      const result = await api(`/api/projects/${state.project.id}/preview/start`, {method:'POST'});
-      state.previewUrl = `/api/projects/${state.project.id}/preview/`; renderRelease(); toast('Preview berjalan.', 'success');
-    } else if (action === 'stop-preview') {
-      await api(`/api/projects/${state.project.id}/preview/stop`, {method:'POST'}); state.previewUrl = null; renderRelease(); toast('Preview dihentikan.');
-    }
-  } catch (error) { toast(error.message, 'error'); }
+  if (button.dataset.action === 'download') return downloadProject();
 }
 
 function downloadProject() {

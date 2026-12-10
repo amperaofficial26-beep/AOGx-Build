@@ -3,9 +3,28 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+IGNORED_DIRS = {".git", "node_modules", ".venv", "venv", ".aogi_deps", "__pycache__", ".next", "dist", "data", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+
+def copy_workspace(source: Path, destination: Path) -> None:
+    if destination.exists():
+        shutil.rmtree(destination)
+    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(*IGNORED_DIRS))
+
+
+def create_worktree(project_id: str, run_id: int, task_id: str) -> Path:
+    from .config import settings
+
+    workspace = settings.projects_dir / project_id / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    worktree = settings.runs_dir / project_id / str(run_id) / "worktrees" / task_id
+    copy_workspace(workspace, worktree)
+    return worktree
 
 
 def now_iso() -> str:

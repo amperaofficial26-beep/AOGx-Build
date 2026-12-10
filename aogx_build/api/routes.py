@@ -5,7 +5,6 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
@@ -14,7 +13,6 @@ from ..db import create_project_record, db
 from ..events import get_events
 from ..orchestrator import orchestrator
 from ..providers.manager import provider_manager
-from ..sandbox.runner import IGNORED_DIRS, sandbox_manager
 from ..schemas import (
     ControlRequest,
     ProjectCreate,
@@ -24,7 +22,15 @@ from ..schemas import (
 )
 from ..security import safe_join
 from ..targets import get_target, list_targets
-from ..utils import json_dumps, json_loads, new_id, now_iso, slugify, truncate
+from ..utils import (
+    IGNORED_DIRS,
+    json_dumps,
+    json_loads,
+    new_id,
+    now_iso,
+    slugify,
+    truncate,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -83,7 +89,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "version": settings.version,
         "timestamp": now_iso(),
-        "sandbox": sandbox_manager.status(),
+        "execution": "static-analysis-only",
         "providers_configured": len(provider_manager.configured_providers()),
         "tavily_configured": bool(provider_manager.get_tavily()),
     }
@@ -310,47 +316,6 @@ def download_project(project_id: str) -> Response:
     project = _require_project(project_id)
     filename = f"{slugify(project['name'])}-source.zip"
     return Response(buffer.getvalue(), media_type="application/zip", headers={"Content-Disposition": f"attachment; filename={filename}"})
-
-
-@router.post("/projects/{project_id}/preview/start")
-def start_preview(project_id: str) -> dict[str, Any]:
-    project = _require_project(project_id)
-    workspace = _workspace(project_id)
-    if not workspace.exists():
-        raise HTTPException(409, "Project workspace is not ready")
-    adapter = get_target(project["target"])
-    for command in adapter.install_commands:
-        result = sandbox_manager.run(command, workspace, timeout=600, network=True, memory_mb=1536)
-        if not result.success:
-            raise HTTPException(500, f"Dependency installation failed: {result.stderr[-2000:]}")
-    try:
-        return sandbox_manager.start_server(project_id, workspace, adapter.run_command)
-    except Exception as exc:
-        raise HTTPException(500, str(exc)) from exc
-
-
-@router.post("/projects/{project_id}/preview/stop")
-def stop_preview(project_id: str) -> dict[str, Any]:
-    _require_project(project_id)
-    sandbox_manager.stop_server(project_id)
-    return {"status": "stopped"}
-
-
-@router.get("/projects/{project_id}/preview/{path:path}")
-def preview_proxy(project_id: str, path: str):
-    _require_project(project_id)
-    server = sandbox_manager.servers.get(project_id)
-    if not server:
-        raise HTTPException(409, "Preview is not running")
-    url = f"http://127.0.0.1:{server['port']}/{path}"
-    try:
-        response = httpx.get(url, timeout=30)
-    except httpx.HTTPError as exc:
-        raise HTTPException(502, f"Preview upstream failed: {exc}") from exc
-    headers = {"Content-Type": response.headers.get("content-type", "application/octet-stream")}
-    if "cache-control" in response.headers:
-        headers["Cache-Control"] = response.headers["cache-control"]
-    return Response(response.content, status_code=response.status_code, headers=headers)
 
 
 @router.get("/providers")

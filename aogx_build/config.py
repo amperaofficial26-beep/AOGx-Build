@@ -28,9 +28,7 @@ class Settings:
     request_timeout: float = float(os.getenv("AOGI_PROVIDER_TIMEOUT", "90"))
     max_task_seconds: int = int(os.getenv("AOGI_MAX_TASK_SECONDS", "900"))
     max_run_seconds: int = int(os.getenv("AOGI_MAX_RUN_SECONDS", "7200"))
-    sandbox_backend: str = os.getenv("AOGI_SANDBOX_BACKEND", "auto")
     api_token: str | None = os.getenv("AOGI_API_TOKEN")
-    allow_local_sandbox: bool = os.getenv("AOGI_ALLOW_LOCAL_SANDBOX", "0") == "1"
 
 
 settings = Settings()

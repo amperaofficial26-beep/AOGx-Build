@@ -21,9 +21,16 @@ from .db import db
 from .events import event_bus
 from .providers.base import BudgetExceeded
 from .providers.manager import provider_manager
-from .sandbox.runner import IGNORED_DIRS, sandbox_manager
 from .targets import get_target
-from .utils import json_dumps, json_loads, new_id, now_iso, sha256_file
+from .utils import (
+    IGNORED_DIRS,
+    create_worktree,
+    json_dumps,
+    json_loads,
+    new_id,
+    now_iso,
+    sha256_file,
+)
 
 
 class RunControlSignal(RuntimeError):
@@ -102,13 +109,11 @@ class Orchestrator:
 
     def cancel(self, project_id: str) -> dict[str, Any]:
         db.update("projects", {"cancel_requested": 1, "status": "cancelling", "updated_at": now_iso()}, {"id": project_id})
-        sandbox_manager.stop_server(project_id)
         event_bus.emitter(project_id)("control", "Cancel diminta. Checkpoint dan hasil yang sudah ada dipertahankan.", data={"control": "cancel"})
         return dict(db.fetch_one("SELECT * FROM projects WHERE id = ?", (project_id,)))
 
     def stop(self, project_id: str) -> dict[str, Any]:
         db.update("projects", {"stop_requested": 1, "status": "stopping", "updated_at": now_iso()}, {"id": project_id})
-        sandbox_manager.stop_server(project_id)
         event_bus.emitter(project_id)("control", "Stop diminta. Proses akan dihentikan pada batas aman.", data={"control": "stop"})
         return dict(db.fetch_one("SELECT * FROM projects WHERE id = ?", (project_id,)))
 
@@ -283,7 +288,7 @@ class Orchestrator:
         first_attempt = int(task.get("attempts") or 0) + 1
         for attempt in range(first_attempt, int(task["max_attempts"]) + 1):
             self._check_control(project_id)
-            workdir = sandbox_manager.create_worktree(project_id, task["run_id"], task_id)
+            workdir = create_worktree(project_id, task["run_id"], task_id)
             before = self._snapshot(workdir)
             started = time.monotonic()
             db.update(
@@ -303,7 +308,6 @@ class Orchestrator:
                     task=context_task,
                     workdir=workdir,
                     providers=provider_manager,
-                    sandbox=sandbox_manager,
                     emit=emit,
                     specification=json_loads(project.get("spec_json"), {}) or {},
                     architecture=json_loads(project.get("architecture_json"), {}) or {},
@@ -488,9 +492,9 @@ class Orchestrator:
             if regression_task["status"] == "succeeded" and review_task["status"] == "succeeded":
                 debug_output = json_loads(debug_task["output_json"], {})
                 for bug_id in debug_output.get("bugs", []):
-                    db.update("bugs", {"status": "resolved", "resolved_at": now_iso(), "solution": debug_output.get("diagnosis") or "Verified by regression testing and review"}, {"id": bug_id})
+                    db.update("bugs", {"status": "resolved", "resolved_at": now_iso(), "solution": debug_output.get("diagnosis") or "Verified by re-analysis and review"}, {"id": bug_id})
                 db.execute("UPDATE tasks SET status = 'superseded' WHERE project_id = ? AND run_id = ? AND status = 'failed'", (project_id, run_id))
-                event("regression_passed", f"Regression test dan review iterasi {iteration} berhasil.", data={"iteration": iteration})
+                event("regression_passed", f"Analisis ulang dan review iterasi {iteration} berhasil.", data={"iteration": iteration})
                 return
             current_failures = [task for task in (regression_task, review_task) if task["status"] != "succeeded"]
             signature = "|".join(sorted((task.get("error") or "")[:300] for task in current_failures))
@@ -548,14 +552,12 @@ class Orchestrator:
     def _finalize(self, project_id: str, status: str, error: str | None) -> None:
         project = db.fetch_one("SELECT progress FROM projects WHERE id = ?", (project_id,))
         if not project:
-            sandbox_manager.stop_server(project_id)
             return
         db.update(
             "projects",
             {"status": status, "progress": 100 if status == "ready_for_release" else project["progress"], "error": error, "completed_at": now_iso(), "updated_at": now_iso()},
             {"id": project_id},
         )
-        sandbox_manager.stop_server(project_id)
         event_bus.emitter(project_id)("run_finished", f"Proses selesai dengan status {status}." + (f" Alasan: {error}" if error else ""), level="error" if status in {"failed", "needs_attention", "budget_exceeded"} else "info", data={"status": status, "error": error})
 
     def _copy_release_git(self, project_id: str, run_id: int) -> None:

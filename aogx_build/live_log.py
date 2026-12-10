@@ -30,7 +30,7 @@ AGENT_LABELS = {
     "developer": "Developer",
     "integration": "Integration",
     "code_reviewer": "Code Reviewer",
-    "testing_engineer": "Testing Engineer",
+    "testing_engineer": "Code Analyst",
     "debugging": "Debugging",
     "release_manager": "Release Manager",
 }
@@ -44,7 +44,7 @@ AGENT_VERBS = {
     "integration": "Writing",
     "debugging": "Writing",
     "code_reviewer": "Reviewing",
-    "testing_engineer": "Testing",
+    "testing_engineer": "Analyzing",
     "release_manager": "Packaging",
 }
 
