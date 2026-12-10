@@ -24,6 +24,7 @@ from ..security import safe_join
 from ..targets import get_target, list_targets
 from ..utils import (
     IGNORED_DIRS,
+    derive_project_name,
     json_dumps,
     json_loads,
     new_id,
@@ -110,7 +111,7 @@ def list_projects() -> list[dict[str, Any]]:
 def create_project(payload: ProjectCreate) -> dict[str, Any]:
     get_target(payload.target)
     project_id = new_id("project")
-    name = payload.name or slugify(payload.instruction.split("\n")[0][:80], "aogi-project")
+    name = payload.name or derive_project_name(payload.instruction)
     create_project_record(
         project_id,
         name,

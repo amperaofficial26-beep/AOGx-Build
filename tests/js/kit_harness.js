@@ -1,8 +1,9 @@
 // E2E harness UI-kit komposer (tanpa browser): injeksi iframe komponen → kit
-// menyuntik ke parent → klik kartu → payload postMessage diperiksa.
+// menyuntik ke parent → klik kartu → animasi debu + payload postMessage diperiksa.
 //
 // Menangkap regresi deadlock flag (kartu & tombol mati di browser sementara
-// pytest Python tetap lulus). Jalankan manual:
+// pytest Python tetap lulus) sekaligus perilaku baru: kartu yang dijawab pecah
+// jadi butiran debu lalu payload menyusul (~700ms). Jalankan manual:
 //
 //   npm install jsdom          # sekali saja, di direktori mana pun
 //   node tests/js/kit_harness.js
@@ -49,7 +50,7 @@ const backendCard =
 const parentHtml = `<!DOCTYPE html><html><head></head><body>
 <div class="aogi-msg aogi-reveal" data-testid="stMarkdownContainer">
   <div data-testid="stMarkdown"><p>hai</p></div>
-  <div data-testid="stMarkdown">${formatCard}</div>
+  <div data-testid="stMarkdown"><div class="aogi-card-dock" data-aogi-dock data-aogi-enter="1">${formatCard}</div></div>
   <div data-testid="stMarkdown">${featuresCard}</div>
   <div data-testid="stMarkdown">${backendCard}</div>
 </div></body></html>`;
@@ -85,21 +86,22 @@ const parseVal = (m) => (typeof m.value === "string" ? JSON.parse(m.value || "{}
 check("kit injected (flag v2)", win.__aogiChatUi === "v2", "flag=" + win.__aogiChatUi);
 check("composer bridge registered", !!(win.__aogiComposer && typeof win.__aogiComposer.card === "function"));
 
-// 1) format: pilih html -> confirm
+// 1) format: pilih html -> confirm (payload tertunda + debu)
 const opt = doc.querySelector('.aogi-card[data-step="format"] .aogi-card-opt');
 check("opt ditemukan", !!opt);
+let confirmBtn = null;
 if (opt) {
   opt.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   check("klik opt -> .selected", opt.classList.contains("selected"));
-  const conf = doc.querySelector('.aogi-card[data-step="format"] .aogi-card-confirm');
-  check("confirm enabled", conf && !conf.disabled);
-  if (conf) conf.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  confirmBtn = doc.querySelector('.aogi-card[data-step="format"] .aogi-card-confirm');
+  check("confirm enabled", confirmBtn && !confirmBtn.disabled);
+  if (confirmBtn) confirmBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
 }
-// 2) fitur: klik prioritas
+// 2) fitur: klik prioritas (langsung, tanpa debu)
 const prio = doc.querySelector('.aogi-card[data-step="features"] .aogi-prio[data-value="wajib"]');
 check("prio ditemukan", !!prio);
 if (prio) prio.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-// 3) backend: pilih supabase (visual), lalu Lewati
+// 3) backend: pilih supabase (visual), lalu Lewati (debu + payload tertunda)
 const bopt = doc.querySelector('.aogi-card[data-step="backend"] .aogi-card-li[data-value="supabase"]');
 check("backend opt ditemukan", !!bopt);
 if (bopt) {
@@ -110,26 +112,37 @@ const skip = doc.querySelector('.aogi-card[data-step="backend"] .aogi-card-skip'
 check("skip ditemukan", !!skip);
 if (skip) skip.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
 
+// Fase visual (±150ms): kartu pecah + debu rontok, payload confirm belum terkirim.
 setTimeout(() => {
-  const payloads = sent.map(parseVal);
-  const fmt = payloads.find((p) => p.card && p.card.step === "format");
-  check("confirm kirim payload format", fmt && fmt.card.value === "html", JSON.stringify(fmt));
-  const feat = payloads.find((p) => p.card && p.card.step === "features");
-  check("prio kirim payload fitur", feat && feat.card.priority === "wajib" && !!feat.card.feature, JSON.stringify(feat));
-  const sk = payloads.find((p) => p.card && p.card.value === "__skip");
-  check("skip kirim __skip", !!sk, JSON.stringify(sk));
-  // 4) kartu terjawab (done) harus no-op
-  const before = sent.length;
-  const doneCard = doc.createElement("div");
-  doneCard.className = "aogi-card done";
-  doneCard.innerHTML = '<button class="aogi-card-confirm">OK</button>';
-  doc.body.appendChild(doneCard);
-  doneCard.querySelector(".aogi-card-confirm").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  const cardFormat = doc.querySelector('.aogi-card[data-step="format"]');
+  check("confirm -> .aogi-shatter", !!(cardFormat && cardFormat.classList.contains("aogi-shatter")));
+  check("confirm -> .aogi-sending (guard klik ganda)", !!(cardFormat && cardFormat.classList.contains("aogi-sending")));
+  const layers = doc.querySelectorAll(".aogi-dust-layer");
+  check("butiran debu spawn", layers.length >= 1, "layers=" + layers.length);
+  if (layers.length) check("partikel debu ≥20", layers[0].querySelectorAll("span").length >= 20);
+  const prioPayload = sent.map(parseVal).find((p) => p.card && p.card.step === "features");
+  check("prio payload langsung terkirim", prioPayload && prioPayload.card.priority === "wajib", JSON.stringify(prioPayload));
+
+  // Fase payload (±950ms): confirm & skip menyusul setelah animasi.
   setTimeout(() => {
-    check("kartu done no-op", sent.length === before, `before=${before} after=${sent.length}`);
-    console.log(results.join("\n"));
-    const fails = results.filter((r) => r.startsWith("FAIL"));
-    console.log(fails.length === 0 ? "\nALL PASS" : `\n${fails.length} FAILED`);
-    process.exit(fails.length === 0 ? 0 : 1);
-  }, 40);
-}, 40);
+    const payloads = sent.map(parseVal);
+    const fmt = payloads.find((p) => p.card && p.card.step === "format");
+    check("confirm kirim payload format (tertunda)", fmt && fmt.card.value === "html", JSON.stringify(fmt));
+    const sk = payloads.find((p) => p.card && p.card.value === "__skip");
+    check("skip kirim __skip (tertunda)", !!sk, JSON.stringify(sk));
+    // 4) kartu terjawab (done) harus no-op
+    const before = sent.length;
+    const doneCard = doc.createElement("div");
+    doneCard.className = "aogi-card done";
+    doneCard.innerHTML = '<button class="aogi-card-confirm">OK</button>';
+    doc.body.appendChild(doneCard);
+    doneCard.querySelector(".aogi-card-confirm").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    setTimeout(() => {
+      check("kartu done no-op", sent.length === before, `before=${before} after=${sent.length}`);
+      console.log(results.join("\n"));
+      const fails = results.filter((r) => r.startsWith("FAIL"));
+      console.log(fails.length === 0 ? "\nALL PASS" : `\n${fails.length} FAILED`);
+      process.exit(fails.length === 0 ? 0 : 1);
+    }, 40);
+  }, 850);
+}, 150);

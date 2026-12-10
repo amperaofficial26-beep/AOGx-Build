@@ -67,23 +67,34 @@ def test_build_mode_uses_target_and_file_context(monkeypatch):
 
     monkeypatch.setattr(routes, "create_project", fake_create)
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogi_think_seconds"] = 0  # lewati jeda thinking 3 detik di test
     files = [{"name": "spec.md", "type": "text/plain", "data": base64.b64encode(b"Feature A").decode()}]
     app.session_state["aogx_composer"] = submission("Dashboard untuk toko", mode="build", target="react", files=files)
     app.run()
     assert not app.exception
     # Build kini lewat kartu interaksi — proyek belum dibuat sampai kartu selesai.
     assert "project" not in captured
-    assert app.session_state["aogi_messages"][-1].get("card") == "format"
+    # Kartu tampil sebagai dock mengambang di atas kolom chat, BUKAN pesan chat.
+    overlay = app.session_state["aogi_card_overlay"]
+    assert 'data-step="format"' in overlay["html"]
+    assert all(not message.get("card") for message in app.session_state["aogi_messages"])
     cards = [
         {"step": "format", "value": "webapp"},
         {"step": "stack", "value": "react"},
         {"step": "features", "value": "__confirm"},
         {"step": "backend", "value": "local"},
     ]
+    next_steps = ["stack", "features", "backend", None]
     for index, card in enumerate(cards, start=1):
         app.session_state["aogx_composer"] = {"id": f"card-{index}", "files": [], "card": card}
         app.run()
         assert not app.exception
+        expected = next_steps[index - 1]
+        current = app.session_state.get("aogi_card_overlay")
+        if expected is None:
+            assert current is None  # wizard selesai → dock diturunkan
+        else:
+            assert current is not None and f'data-step="{expected}"' in current["html"]
     # Preselect format == pilihan pengguna → target eksplisit (react) dipertahankan.
     assert captured["project"].target == "react"
     instruction = captured["project"].instruction
@@ -241,3 +252,46 @@ def test_card_messages_render_as_html_not_raw_text(monkeypatch):
     # Kartu beku memakai HTML tersimpan (pilihan selected tetap ada), bukan rebuild kosong.
     frozen_body = next(body for body, _ in card_calls if 'data-step="stack"' in body)
     assert "aogi-card done" in frozen_body and "selected" in frozen_body
+
+
+def test_project_name_is_derived_from_request_not_command_slug(client):
+    """Nama proyek harus "Kalkulator", bukan slug perintah (buatkan-saya-...)."""
+    response = client.post(
+        "/api/projects",
+        json={"instruction": "buatkan saya aplikasi kalkulator", "target": "static-web", "auto_start": False},
+    )
+    assert response.status_code == 201
+    assert response.json()["name"] == "Kalkulator"
+    explicit = client.post(
+        "/api/projects",
+        json={"name": "Kalkulatorku", "instruction": "buatkan aplikasi kalkulator", "target": "static-web", "auto_start": False},
+    )
+    assert explicit.status_code == 201
+    assert explicit.json()["name"] == "Kalkulatorku"  # nama eksplisit tetap dipakai
+
+
+def test_derive_project_name_cases():
+    from aogx_build.utils import derive_project_name
+
+    assert derive_project_name("buatkan aplikasi kalkulator") == "Kalkulator"
+    assert derive_project_name("Buat website profil sekolah") == "Profil Sekolah"
+    assert derive_project_name("buatkan saya aplikasi toko online dengan login") == "Toko Online Login"
+    assert derive_project_name("") == "Aplikasi Saya"
+
+
+def test_progress_step_counter_texts_are_removed():
+    source = (ROOT / "app.py").read_text(encoding="utf-8")
+    assert "Menampilkan langkah" not in source
+    assert "Proses berikutnya" not in source
+
+
+def test_run_guide_text_covers_cara_jalankan_and_langkah_berikutnya():
+    from aogx_build.chat_ui import RUN_STEPS, run_guide_text
+
+    assert set(RUN_STEPS) == {"static-web", "streamlit-github", "flask", "fastapi", "react", "nextjs"}
+    guide = run_guide_text("static-web")
+    assert "**Cara menjalankan:**" in guide and "index.html" in guide
+    assert "**Langkah selanjutnya:**" in guide and "Unduh source code" in guide
+    assert "streamlit run app.py" in run_guide_text("streamlit-github")
+    assert "npm run dev" in run_guide_text("react")
+    assert "index.html" in run_guide_text("unknown-target")  # fallback
