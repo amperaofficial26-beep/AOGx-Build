@@ -810,23 +810,15 @@ def handle_prompt(
         append_message("assistant", "Jelaskan instruksinya sedikit lebih detail, minimal 10 karakter.")
         st.rerun()
 
-    # Alur kartu: thinking dulu (default 3 detik) — kartu muncul dari belakang
-    # kolom chat input lewat dock, bukan sebagai pesan di kolom chat.
-    think_seconds = float(st.session_state.get("aogi_think_seconds", 3.0))
-    if think_seconds > 0:
-        think_ph = st.empty()
-        think_ph.markdown(
-            f'<div class="aogi-card-dock" data-aogi-dock>{loader_html("Thinking", "Menganalisis permintaan Anda…")}</div>',
-            unsafe_allow_html=True,
-        )
-        time.sleep(think_seconds)
-        think_ph.empty()
-    start_wizard(
-        instruction,
-        target,
-        unreadable=unreadable,
-        truncated=any(item.get("truncated") for item in attachments),
-    )
+    # Alur kartu (2 fase supaya hero sudah hilang saat thinking tampil):
+    # run ini hanya menandai pending + render ulang (pesan user → hero hilang),
+    # run berikutnya menampilkan Thinking lalu kartu muncul dari dock.
+    st.session_state["aogi_think_pending"] = {
+        "instruction": instruction,
+        "target": target,
+        "unreadable": unreadable,
+        "truncated": any(item.get("truncated") for item in attachments),
+    }
     st.rerun()
 
 
@@ -839,6 +831,28 @@ def main() -> None:
         render_messages()
     else:
         render_hero()
+
+    # Fase thinking build: hero sudah tidak tampil (pesan user sudah ada) —
+    # tampilkan Thinking di dock beberapa detik, lalu mulai wizard kartu.
+    pending_think = st.session_state.get("aogi_think_pending")
+    if isinstance(pending_think, dict):
+        think_seconds = float(st.session_state.get("aogi_think_seconds", 3.0))
+        if think_seconds > 0:
+            think_ph = st.empty()
+            think_ph.markdown(
+                f'<div class="aogi-card-dock" data-aogi-dock>{loader_html("Thinking", "Menganalisis permintaan Anda…")}</div>',
+                unsafe_allow_html=True,
+            )
+            time.sleep(think_seconds)
+            think_ph.empty()
+        st.session_state.pop("aogi_think_pending", None)
+        start_wizard(
+            str(pending_think.get("instruction") or ""),
+            str(pending_think.get("target") or "static-web"),
+            unreadable=bool(pending_think.get("unreadable")),
+            truncated=bool(pending_think.get("truncated")),
+        )
+        st.rerun()
 
     project_id = st.session_state.get("aogi_active_project_id")
     if project_id:

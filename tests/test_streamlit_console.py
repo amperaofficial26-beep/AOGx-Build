@@ -74,6 +74,10 @@ def test_build_mode_uses_target_and_file_context(monkeypatch):
     assert not app.exception
     # Build kini lewat kartu interaksi — proyek belum dibuat sampai kartu selesai.
     assert "project" not in captured
+    # Fase thinking pending sudah dikonsumsi main(): pesan user masuk dulu sehingga
+    # hero (logo/judul) sudah hilang saat loader Thinking tampil.
+    assert "aogi_think_pending" not in app.session_state
+    assert app.session_state["aogi_messages"][0]["role"] == "user"
     # Kartu tampil sebagai dock mengambang di atas kolom chat, BUKAN pesan chat.
     overlay = app.session_state["aogi_card_overlay"]
     assert 'data-step="format"' in overlay["html"]
@@ -283,6 +287,17 @@ def test_progress_step_counter_texts_are_removed():
     source = (ROOT / "app.py").read_text(encoding="utf-8")
     assert "Menampilkan langkah" not in source
     assert "Proses berikutnya" not in source
+
+
+def test_card_dock_position_is_driven_by_composer_css_var_not_js_probe():
+    """Dock kartu memakai tinggi komposer via --aogi-composer-h (di-set resize()
+    komposer) — pengukuran JS dari kit pernah basi (pills era) & mendorong kartu
+    keluar layar ke atas sehingga kartu kedua dst. tidak terlihat."""
+    composer = (ROOT / "aogx_build" / "composer" / "index.html").read_text(encoding="utf-8")
+    assert "--aogi-composer-h" in composer  # komposer menyetel variabel tingginya
+    assert "positionDock" not in composer  # tidak ada pengukuran JS yang bisa basi
+    css = (ROOT / "aogx_build" / "chat_ui.css").read_text(encoding="utf-8")
+    assert "bottom:calc(34px + var(--aogi-composer-h,150px))" in css
 
 
 def test_run_guide_text_covers_cara_jalankan_and_langkah_berikutnya():

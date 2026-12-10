@@ -60,7 +60,7 @@ input[type=file]{display:none}
       });
       m.classList.remove('aogi-reveal');
     }
-    function scan(){ document.querySelectorAll('.aogi-msg').forEach(revealMarker); positionDock(); }
+    function scan(){ document.querySelectorAll('.aogi-msg').forEach(revealMarker); }
     function stamp(){
       document.querySelectorAll('.aogi-actions .aogi-ts').forEach(function(s){
         var ts = +s.dataset.ts;
@@ -128,15 +128,6 @@ input[type=file]{display:none}
         document.body.appendChild(layer);
         setTimeout(function(){ if(layer.parentNode) layer.parentNode.removeChild(layer); }, 1500);
       }catch(err){}
-    }
-    function positionDock(){
-      var dock = document.querySelector('.aogi-card-dock');
-      if(!dock) return;
-      var iframe = document.querySelector('iframe[title$="aogx_composer"]');
-      var comp = iframe && iframe.closest('[data-testid="stElementContainer"]');
-      if(!comp) return;
-      var top = comp.getBoundingClientRect().top;
-      dock.style.bottom = Math.max(96, window.innerHeight - top + 14) + 'px';
     }
     document.addEventListener('click', function(e){
       var t = e.target;
@@ -248,7 +239,7 @@ input[type=file]{display:none}
 <script>
 const $=id=>document.getElementById(id);let files=[],recognition=null, listening=false;const max=3*1024*1024;
 function post(type,extra={}){parent.postMessage({isStreamlitMessage:true,type,...extra},'*')}
-function resize(){post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)})}
+function resize(){const h=Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height);post('streamlit:setFrameHeight',{height:h});try{if(window.parent!==window)window.parent.document.documentElement.style.setProperty('--aogi-composer-h',h+'px')}catch(e){}}
 function status(s){$('status').textContent=s;resize()}
 function syncWrap(){const any=$('attach').classList.contains('open')||$('settings').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any)}
 function closePanels(){$('attach').classList.remove('open');$('settings').classList.remove('open');syncWrap();resize()}

@@ -78,7 +78,7 @@
 @media(max-width:640px){.aogi-card-grid{grid-template-columns:1fr}}
 
 /* ===== Dock kartu: melayang di belakang (di atas) kolom chat input ===== */
-.aogi-card-dock{position:fixed;left:calc(50% + var(--sbw,0px)/2);transform:translateX(-50%);bottom:170px;width:min(710px,calc(100vw - 32px));z-index:998;pointer-events:auto}
+.aogi-card-dock{position:fixed;left:calc(50% + var(--sbw,0px)/2);transform:translateX(-50%);bottom:calc(34px + var(--aogi-composer-h,150px));width:min(710px,calc(100vw - 32px));z-index:998;pointer-events:auto;transition:bottom .25s ease}
 .aogi-card-dock[data-aogi-enter]{animation:aogi-dock-rise .5s cubic-bezier(.2,.85,.3,1) both}
 @keyframes aogi-dock-rise{from{opacity:0;transform:translateX(-50%) translateY(84px)}to{opacity:1;transform:translateX(-50%)}}
 
