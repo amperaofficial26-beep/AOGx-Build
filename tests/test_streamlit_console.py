@@ -164,3 +164,28 @@ def test_card_html_builders_are_safe_and_single_line():
     done = card_html("format", state, done=True)
     assert "aogi-card done" in done and "data-act" not in done  # kartu terjawab tanpa tombol
     assert card_html("unknown-step", state) == ""
+
+
+def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
+    """Regresi bug 'kartu & tombol tidak bisa dipencet'.
+
+    Composer sempat menyetel ``window.parent.__aogiChatUi = true`` SEBELUM
+    menyuntik skrip kit, lalu kit langsung ``if(window.__aogiChatUi) return;`` —
+    kit selalu keluar tanpa memasang listener click sehingga kartu interaksi
+    dan action bar mati total di browser (pytest tetap lulus karena sisi Python
+    tidak memakai JS). Kontraknya: composer memakai flag suntiknya sendiri
+    (``__aogiKitInjected``), kit memakai guard versi sendiri.
+    """
+    composer = (ROOT / "aogx_build" / "composer" / "index.html").read_text(encoding="utf-8")
+    # Composer tidak boleh menyentuh flag milik kit (akar deadlock lama).
+    assert "parent.__aogiChatUi" not in composer
+    # Flag suntik punya composer, terpisah dari guard kit.
+    assert "parent.__aogiKitInjected" in composer
+    assert "if(window.__aogiKitInjected" not in composer  # composer tidak membaca guard kit
+    # Guard kit harus versi-bernilai (menyembuhkan halaman yang masih stale).
+    assert "if(window.__aogiChatUi === 'v2') return;" in composer
+    assert "window.__aogiChatUi = 'v2';" in composer
+    # Kontrak pembacaan kit terhadap markup kartu (lihat tests/js/kit_harness.js).
+    assert "aogiCardSend" in composer
+    assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
+    assert "closest('[data-act]')" in composer
