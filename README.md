@@ -108,13 +108,13 @@ Batasan Streamlit Community Cloud:
 
 ### Menautkan repositori GitHub / GitLab
 
-Di samping ikon pengaturan pada kolom chat ada **ikon tautan** yang membuka panel **Connections**: daftar GitHub dan GitLab dengan toggle di kanannya.
+Di samping ikon pengaturan pada kolom chat ada **ikon tautan**. Saat ditekan, kontrol **Connections** (logo SVG GitHub + toggle, lalu GitLab + toggle) muncul berurutan dari bawah pada satu baris toolbar yang sama, tanpa panel besar di atas input. Logo berukuran 19 px, kartu setinggi 34 px, dan toggle 28 × 16 px. Klik ikon lagi, tekan Escape, atau klik area pesan untuk menutup. Animasi dinonaktifkan jika sistem memakai *reduced motion*. Pada layar sempit, mikrofon disembunyikan sementara saat Connections terbuka agar tombol kirim tetap muat.
 
 **Alur normal (tanpa menempel token):**
 1. Nyalakan toggle **GitHub** atau **GitLab** → aplikasi mengarahkan ke halaman otorisasi resmi provider.
 2. Setujui akses (GitHub: `repo read:user`; GitLab: `api read_user`).
 3. Provider mengembalikan `?code=…&state=…` ke aplikasi; kode ditukar menjadi access token di server memakai `client_secret`, lalu akun tersimpan di sesi. State dan PKCE (S256) diverifikasi lebih dulu.
-4. Setelah terhubung, togglenya menyala dan di atas kolom chat muncul pemilih **repo** + **branch sumber**. Saat build dimulai, AOGI membuat branch kerja `aogi/<nama>-<mmdd-hhmm>` dan menampilkannya.
+4. Matikan toggle yang aktif untuk memutus koneksi. Setelah terhubung, togglenya menyala dan di atas kolom chat muncul pemilih **repo** + **branch sumber**. Saat build dimulai, AOGI membuat branch kerja `aogi/<nama>-<mmdd-hhmm>` dan menampilkannya.
 
 **Yang perlu disiapkan sekali oleh pemilik aplikasi** (OAuth app harus terdaftar di provider):
 1. GitHub → *Settings → Developer settings → **OAuth Apps** → New OAuth App*. Isi *Homepage URL* dan *Authorization callback URL* dengan URL aplikasi, mis. `https://aogx-build.streamlit.app/` (harus persis, termasuk `/`).
