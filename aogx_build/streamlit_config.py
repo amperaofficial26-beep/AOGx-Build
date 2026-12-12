@@ -11,6 +11,32 @@ CHAT_PROVIDER_IDS = set(PROVIDER_IDS) - {"tavily"}
 CAPABILITIES = {"general", "reasoning", "coding", "vision", "review", "rerank", "chat"}
 DEFAULT_GROQ_CHAT_MODEL = "openai/gpt-oss-120b"
 GROQ_CHAT_FALLBACK_MODEL = "openai/gpt-oss-20b"
+# Nama key alternatif yang sering dipakai orang di secrets.
+PROVIDER_ALIASES = {
+    "openrouter": ("open_router", "open-router"),
+    "gemini": ("google_gemini", "google"),
+    "xkiro": ("x_kiro",),
+}
+# Model default per provider. Dipakai hanya untuk route otomatis; route manual
+# di secrets selalu menang.
+DEFAULT_MODELS = {
+    "groq": DEFAULT_GROQ_CHAT_MODEL,
+    "gemini": "gemini-2.5-flash",
+    "openrouter": "google/gemini-2.5-flash",
+    "cohere": "command-a-03-2025",
+}
+# Urutan provider untuk setiap kemampuan. Provider tanpa model default
+# (mis. xkiro) tidak ikut otomatis karena model-nya harus dipilih manual.
+AUTO_ROUTE_ORDER = {
+    "chat": ("groq", "gemini", "openrouter", "cohere", "xkiro", "nvidia"),
+    "general": ("groq", "gemini", "openrouter", "cohere", "xkiro", "nvidia"),
+    "reasoning": ("gemini", "groq", "openrouter", "cohere", "xkiro", "nvidia"),
+    "coding": ("gemini", "groq", "openrouter", "cohere", "xkiro", "nvidia"),
+    "review": ("gemini", "groq", "openrouter", "cohere", "xkiro", "nvidia"),
+    "vision": ("gemini", "cohere"),
+}
+# Kemampuan yang benar-benar dipakai pipeline build.
+BUILD_CAPABILITIES = ("reasoning", "coding", "review")
 RETIRED_GROQ_MODELS = {
     "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
@@ -38,16 +64,25 @@ def _first_value(secrets: Mapping[str, Any], paths: tuple[tuple[str, ...], ...])
 
 def _provider_secret(secrets: Mapping[str, Any], provider_id: str) -> tuple[str | None, bool]:
     prefix = provider_id.upper()
-    api_key = _first_value(
-        secrets,
-        (
-            ("providers", provider_id, "api_key"),
-            ("aogi", "providers", provider_id, "api_key"),
-            (provider_id, "api_key"),
-            (f"{prefix}_API_KEY",),
-            (f"AOGI_{prefix}_API_KEY",),
-        ),
-    )
+    key_paths: list[tuple[str, ...]] = [
+        ("providers", provider_id, "api_key"),
+        ("aogi", "providers", provider_id, "api_key"),
+        (provider_id, "api_key"),
+        (f"{prefix}_API_KEY",),
+        (f"AOGI_{prefix}_API_KEY",),
+        (f"{prefix}_KEY",),
+    ]
+    for alias in PROVIDER_ALIASES.get(provider_id, ()):
+        alias_prefix = alias.upper()
+        key_paths.extend(
+            [
+                ("providers", alias, "api_key"),
+                (alias, "api_key"),
+                (f"{alias_prefix}_API_KEY",),
+                (f"AOGI_{alias_prefix}_API_KEY",),
+            ]
+        )
+    api_key = _first_value(secrets, tuple(key_paths))
     enabled_value = _first_value(
         secrets,
         (
@@ -61,6 +96,22 @@ def _provider_secret(secrets: Mapping[str, Any], provider_id: str) -> tuple[str 
     else:
         enabled = bool(enabled_value) if enabled_value is not None else True
     return (str(api_key).strip() or None) if api_key is not None else None, enabled
+
+
+def _model_override(secrets: Mapping[str, Any], provider_id: str) -> str | None:
+    """Model bisa dipaksa lewat secrets: ``GROQ_MODEL``, ``[xkiro] model``, dll."""
+    prefix = provider_id.upper()
+    value = _first_value(
+        secrets,
+        (
+            ("providers", provider_id, "model"),
+            ("aogi", "providers", provider_id, "model"),
+            (provider_id, "model"),
+            (f"{prefix}_MODEL",),
+            (f"AOGI_{prefix}_MODEL",),
+        ),
+    )
+    return str(value).strip() if value not in (None, "") else None
 
 
 def _normalize_routes(value: Any) -> dict[str, dict[str, Any]]:
@@ -138,27 +189,52 @@ def apply_streamlit_secrets(secrets: Mapping[str, Any]) -> dict[str, Any]:
         }
         routes["chat"] = chat_route
 
-    if "groq" in summary["providers"] and "chat" not in routes:
-        chat_model = _first_value(
-            secrets,
-            (
-                ("providers", "groq", "chat_model"),
-                ("aogi", "providers", "groq", "chat_model"),
-                ("groq", "chat_model"),
-                ("GROQ_CHAT_MODEL",),
-                ("AOGI_GROQ_CHAT_MODEL",),
-            ),
-        )
-        model = str(chat_model or DEFAULT_GROQ_CHAT_MODEL).strip()
-        if model in RETIRED_GROQ_MODELS:
-            model = DEFAULT_GROQ_CHAT_MODEL
-        routes["chat"] = {
-            "provider": "groq",
-            "model": model,
-            "fallbacks": [{"provider": "groq", "model": GROQ_CHAT_FALLBACK_MODEL}],
+    groq_models = _first_value(
+        secrets,
+        (
+            ("providers", "groq", "model"),
+            ("aogi", "providers", "groq", "model"),
+            ("groq", "model"),
+            ("GROQ_MODEL",),
+        ),
+    )
+
+    # Route otomatis: begitu ada API key, seluruh kemampuan build (reasoning,
+    # coding, review) harus langsung terpasang. Dulu hanya route "chat" yang
+    # dibuat, jadi walaupun key lengkap terpasang, build tetap memakai template
+    # deterministik karena "route coding/review belum dikonfigurasi".
+    available = set(provider_manager.configured_providers())
+    for capability, order in AUTO_ROUTE_ORDER.items():
+        current = routes.get(capability)
+        if current and not current.get("auto"):
+            continue  # route manual pengguna tidak boleh ditimpa
+        models = {
+            provider_id: (_model_override(secrets, provider_id) or DEFAULT_MODELS.get(provider_id))
+            for provider_id in order
+            if provider_id in available
         }
+        chain = [provider_id for provider_id in order if models.get(provider_id)]
+        if not chain:
+            continue
+        primary = chain[0]
+        model = models[primary]
+        if primary == "groq" and groq_models:
+            override = str(groq_models).strip()
+            model = DEFAULT_GROQ_CHAT_MODEL if override in RETIRED_GROQ_MODELS else override
+        fallbacks = [{"provider": provider_id, "model": models[provider_id]} for provider_id in chain[1:]]
+        if primary == "groq":
+            fallbacks.insert(0, {"provider": "groq", "model": GROQ_CHAT_FALLBACK_MODEL})
+        routes[capability] = {"provider": primary, "model": model, "fallbacks": fallbacks, "auto": True}
 
     if routes and provider_manager.get_routes() != routes:
         provider_manager.set_routes(routes)
     summary["routes"] = bool(routes)
+    summary["capabilities"] = {
+        capability: f"{route.get('provider')}/{route.get('model')}"
+        for capability, route in routes.items()
+        if route.get("provider")
+    }
+    summary["missing_build_routes"] = [
+        capability for capability in BUILD_CAPABILITIES if capability not in routes
+    ]
     return summary

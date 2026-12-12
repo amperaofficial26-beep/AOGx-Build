@@ -72,3 +72,14 @@ def test_optional_api_token(client, monkeypatch):
     assert client.get("/api/projects").status_code == 401
     assert client.get("/api/projects", headers={"Authorization": "Bearer test-token"}).status_code == 200
     assert client.get("/api/health").status_code == 200
+
+
+def test_health_exposes_active_routes(client):
+    from aogx_build.streamlit_config import apply_streamlit_secrets
+
+    apply_streamlit_secrets({"GEMINI_API_KEY": "gemini-secret"})
+
+    body = client.get("/api/health").json()
+    assert body["providers"] == ["gemini"]
+    assert body["build_routes_ready"] is True
+    assert body["routes"]["coding"] == "gemini/gemini-2.5-flash"

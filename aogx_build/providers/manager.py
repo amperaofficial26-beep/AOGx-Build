@@ -72,6 +72,60 @@ class ProviderManager:
     def configured_providers(self) -> list[str]:
         return [provider_id for provider_id in self.providers if self.get_api_key(provider_id) and self.is_enabled(provider_id)]
 
+    MODEL_DENY_TOKENS = ("embed", "rerank", "whisper", "tts", "guard", "moderation", "dall", "stable-diffusion", "upscal", "ocr")
+    MODEL_PREFERENCES = {
+        "coding": ("coder", "gpt-oss", "qwen", "gemini", "command", "gpt-4", "llama"),
+        "reasoning": ("gemini", "gpt-oss", "command", "gpt-4", "qwen", "llama"),
+        "review": ("gemini", "gpt-oss", "command", "gpt-4", "llama", "qwen"),
+        "general": ("gpt-oss", "gemini", "command", "gpt-4", "llama", "qwen"),
+        "chat": ("gpt-oss", "gemini", "command", "gpt-4", "llama", "qwen"),
+        "vision": ("gemini", "vision", "command"),
+    }
+
+    def pick_model(self, models: list[dict[str, Any]], capability: str) -> str | None:
+        """Pilih model chat yang wajar dari katalog provider.
+
+        Dipakai untuk route otomatis: nama model bisa berubah/dipensiunkan
+        kapan saja, jadi jangan bergantung pada satu id statis. Model
+        embedding/rerank/audio dibuang dulu.
+        """
+        usable = [
+            str(model.get("id") or "")
+            for model in models
+            if model.get("id") and not any(token in str(model["id"]).lower() for token in self.MODEL_DENY_TOKENS)
+        ]
+        if not usable:
+            return None
+        for preference in self.MODEL_PREFERENCES.get(capability, ()):
+            for model_id in usable:
+                if preference in model_id.lower():
+                    return model_id
+        return usable[0]
+
+    def refresh_auto_route(self, capability: str) -> bool:
+        """Perbarui model pada route otomatis dengan katalog asli provider."""
+        routes = self.get_routes()
+        route = routes.get(capability)
+        if not isinstance(route, dict) or not route.get("auto"):
+            return False
+        changed = False
+        for item in [route, *route.get("fallbacks", [])]:
+            provider_id = item.get("provider")
+            if provider_id not in self.providers:
+                continue
+            try:
+                models = self.list_models(provider_id)
+            except (ProviderError, NoProviderConfigured):
+                continue
+            chosen = self.pick_model(models, capability)
+            if chosen and chosen != item.get("model"):
+                item["model"] = chosen
+                changed = True
+        if changed:
+            routes[capability] = route
+            self.set_routes(routes)
+        return changed
+
     def get_routes(self) -> dict[str, dict[str, Any]]:
         return json_loads(self._setting("provider:routes"), {}) or {}
 
@@ -242,13 +296,17 @@ class ProviderManager:
         temperature: float | None = None,
         max_retries: int = 2,
         exclude_providers: set[str] | None = None,
+        _auto_retry: bool = True,
     ) -> ChatResponse:
         route = self.route_for(capability)
         if not route:
             raise NoProviderConfigured(f"No model route configured for {capability}")
         candidates = self._candidates(route)
         if exclude_providers:
-            candidates = {key: value for key, value in candidates.items() if key[0] not in exclude_providers}
+            filtered = {key: value for key, value in candidates.items() if key[0] not in exclude_providers}
+            # Kalau penulis satu-satunya provider yang tersedia, review tetap
+            # dijalankan (tidak independen) daripada build dianggap gagal.
+            candidates = filtered or candidates
         if not candidates:
             raise NoProviderConfigured(f"No configured provider available for {capability}")
         self._check_budget(project_id)
@@ -309,6 +367,20 @@ class ProviderManager:
                     if not exc.retryable or attempt > max_retries:
                         break
                     time.sleep(min(8.0, 0.5 * (2 ** (attempt - 1))) + random.uniform(0, 0.25))
+        if _auto_retry and self.refresh_auto_route(capability):
+            # Model default ternyata tidak tersedia di akun ini: coba sekali
+            # lagi memakai model hasil katalog provider.
+            return self.complete(
+                capability,
+                messages,
+                project_id=project_id,
+                task_id=task_id,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                max_retries=max_retries,
+                exclude_providers=exclude_providers,
+                _auto_retry=False,
+            )
         raise last_error or NoProviderConfigured(f"No provider completed the {capability} task")
 
 

@@ -127,8 +127,21 @@ def environment_notices() -> list[str]:
     if "aogi_notices" not in st.session_state:
         current = health()
         notices = []
+        routes = current.get("routes") or {}
         if not current.get("providers_configured"):
             notices.append("Mode deterministic aktif: provider AI belum dikonfigurasi.")
+        elif current.get("build_routes_ready"):
+            coding = routes.get("coding", "-")
+            review = routes.get("review", "-")
+            notices.append(f"AI aktif — kode ditulis model (coding: {coding}, review: {review}).")
+            if current.get("tavily_configured"):
+                notices.append("Riset web Tavily aktif.")
+        else:
+            notices.append(
+                "Provider terdeteksi tetapi route build belum lengkap "
+                f"({', '.join(sorted(set(('reasoning', 'coding', 'review')) - set(routes)))}); "
+                "build akan memakai template deterministik."
+            )
         notices.append("Sistem menganalisis kode tanpa menjalankan aplikasi; verifikasi manual Anda tetap diperlukan.")
         st.session_state["aogi_notices"] = notices
     return st.session_state["aogi_notices"]
@@ -670,10 +683,13 @@ def _launch_build(instruction: str, target: str, *, unreadable: bool = False, tr
         return
     st.session_state["aogi_active_project_id"] = project["id"]
     st.session_state.setdefault("aogi_tracked_projects", set()).add(project["id"])
+    coding_route = (st.session_state.get("aogi_secrets_summary") or {}).get("capabilities", {}).get("coding")
+    model_line = f"Model AI: **{coding_route}**\n" if coding_route else "Model AI: belum ada (template deterministik)\n"
     append_message(
         "assistant",
         f"Baik, saya mulai membuat **{project['name']}**.\n\n"
         f"Target: **{TARGET_LABELS.get(project['target'], project['target'])}**\n"
+        f"{model_line}"
         + ("Catatan: lampiran gambar atau file nonteks belum dapat dibaca oleh backend.\n" if unreadable else "")
         + ("Catatan: isi lampiran teks dibatasi hingga 20.000 karakter total.\n" if truncated else "")
         + f"Project ID: `{project['id']}`\n\n"

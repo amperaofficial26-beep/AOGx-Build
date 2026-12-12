@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from aogx_build.db import db
-from aogx_build.providers.base import ChatResponse, ProviderError
+from aogx_build.providers.base import ChatResponse, ModelInfo, ProviderError
 from aogx_build.providers.manager import provider_manager
 
 
@@ -40,3 +40,51 @@ def test_provider_fallback_and_usage(client, monkeypatch):
     assert rows[0]["status"] == "error"
     assert rows[1]["status"] == "success"
     assert rows[1]["input_tokens"] == 10
+
+
+def test_writer_provider_is_still_reviewed_when_it_is_the_only_one(client, monkeypatch):
+    """Satu provider tidak boleh mematikan review (build jadi needs_attention)."""
+    provider_manager.set_credentials("gemini", "sk-gemini-test-1234567890")
+    provider_manager.set_routes({"review": {"provider": "gemini", "model": "gemini-2.5-flash", "fallbacks": []}})
+    monkeypatch.setattr(
+        provider_manager.providers["gemini"],
+        "complete",
+        lambda *args, **kwargs: ChatResponse(text='{"findings": []}', provider="gemini", model="gemini-2.5-flash"),
+    )
+
+    response = provider_manager.complete(
+        "review",
+        [{"role": "user", "content": "review this"}],
+        max_retries=0,
+        exclude_providers={"gemini"},
+    )
+
+    assert response.text == '{"findings": []}'
+
+
+def test_stale_auto_route_model_is_replaced_from_catalog(client, monkeypatch):
+    """Nama model bisa dipensiunkan: route otomatis harus mencari penggantinya."""
+    provider_manager.set_credentials("gemini", "sk-gemini-test-1234567890")
+    provider_manager.set_routes(
+        {"coding": {"provider": "gemini", "model": "model-yang-dipensiunkan", "fallbacks": [], "auto": True}}
+    )
+    attempts: list[str] = []
+
+    def complete(api_key, model, messages, max_tokens=6000, temperature=None):  # noqa: ANN001
+        attempts.append(model)
+        if model != "gemini-2.5-flash":
+            raise ProviderError("gemini", "model not found", status_code=404, retryable=False)
+        return ChatResponse(text="ok", provider="gemini", model=model)
+
+    monkeypatch.setattr(provider_manager.providers["gemini"], "complete", complete)
+    monkeypatch.setattr(
+        provider_manager.providers["gemini"],
+        "list_models",
+        lambda api_key: [ModelInfo(id="gemini-2.5-flash"), ModelInfo(id="text-embedding-004")],
+    )
+
+    response = provider_manager.complete("coding", [{"role": "user", "content": "hi"}], max_retries=0)
+
+    assert response.text == "ok"
+    assert attempts == ["model-yang-dipensiunkan", "gemini-2.5-flash"]
+    assert provider_manager.get_routes()["coding"]["model"] == "gemini-2.5-flash"
