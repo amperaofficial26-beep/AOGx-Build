@@ -18,6 +18,22 @@ from .tavily import TavilyClient
 from .xkiro import XKiroProvider
 
 
+def _looks_like_token_limit(message: str) -> bool:
+    lowered = message.lower()
+    return any(
+        marker in lowered
+        for marker in (
+            "max_tokens",
+            "max output",
+            "maximum output",
+            "maximum context",
+            "too many tokens",
+            "output limit",
+            "reduce the length",
+        )
+    )
+
+
 class ProviderManager:
     def __init__(self) -> None:
         self.secret_box = SecretBox()
@@ -311,18 +327,29 @@ class ProviderManager:
             raise NoProviderConfigured(f"No configured provider available for {capability}")
         self._check_budget(project_id)
         last_error: ProviderError | None = None
+        failures: list[str] = []
         for provider_id, model in candidates:
             api_key = self.get_api_key(provider_id)
             if not api_key:
                 continue
             provider = self.providers[provider_id]
-            for attempt in range(1, max_retries + 2):
+            # Jangan minta output lebih besar dari batas provider: sebagian API
+            # membalas 400 hanya karena `max_tokens` terlalu besar.
+            requested_tokens = max_tokens
+            limit = getattr(provider, "max_output_tokens", None)
+            if limit:
+                requested_tokens = min(requested_tokens, int(limit))
+            attempt = 0
+            while True:
+                attempt += 1
                 self._check_budget(project_id)
                 started = time.monotonic()
                 try:
                     with self._semaphores[provider_id]:
                         self._wait_for_slot(provider_id)
-                        response = provider.complete(api_key, model, messages, max_tokens=max_tokens, temperature=temperature)
+                        response = provider.complete(
+                            api_key, model, messages, max_tokens=requested_tokens, temperature=temperature
+                        )
                     response.provider = provider_id
                     response.model = response.model or model
                     response.duration_ms = response.duration_ms or int((time.monotonic() - started) * 1000)
@@ -350,6 +377,13 @@ class ProviderManager:
                     return response
                 except ProviderError as exc:
                     last_error = exc
+                    failures.append(f"{provider_id}/{model}: {exc}")
+                    # Sebagian provider menolak karena batas output; coba sekali
+                    # lagi dengan permintaan yang lebih kecil sebelum menyerah.
+                    if not exc.retryable and exc.status_code == 400 and requested_tokens > 1024 and _looks_like_token_limit(str(exc)):
+                        requested_tokens = max(1024, requested_tokens // 2)
+                        failures.append(f"{provider_id}/{model}: mencoba ulang dengan max_tokens={requested_tokens}")
+                        continue
                     duration_ms = int((time.monotonic() - started) * 1000)
                     self._record_usage(
                         project_id,
@@ -380,6 +414,12 @@ class ProviderManager:
                 max_retries=max_retries,
                 exclude_providers=exclude_providers,
                 _auto_retry=False,
+            )
+        if failures:
+            raise ProviderError(
+                "manager",
+                f"Semua provider gagal untuk {capability}: " + " | ".join(failures[:4]),
+                getattr(last_error, "status_code", None),
             )
         raise last_error or NoProviderConfigured(f"No provider completed the {capability} task")
 

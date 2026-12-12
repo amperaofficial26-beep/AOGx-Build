@@ -204,6 +204,23 @@ def apply_streamlit_secrets(secrets: Mapping[str, Any]) -> dict[str, Any]:
     # dibuat, jadi walaupun key lengkap terpasang, build tetap memakai template
     # deterministik karena "route coding/review belum dikonfigurasi".
     available = set(provider_manager.configured_providers())
+    # Escape hatch: keluarkan provider tertentu dari routing otomatis, mis.
+    # ROUTE_EXCLUDE = "xkiro, groq" bila gateway-nya menolak permintaan kita.
+    raw_exclude = _first_value(
+        secrets,
+        (
+            ("route_exclude",),
+            ("ROUTE_EXCLUDE",),
+            ("AOGI_ROUTE_EXCLUDE",),
+            ("aogi", "route_exclude"),
+        ),
+    )
+    excluded = {
+        item.strip().lower()
+        for item in str(raw_exclude or "").replace(",", " ").split()
+        if item.strip()
+    }
+    available -= excluded
     for capability, order in AUTO_ROUTE_ORDER.items():
         current = routes.get(capability)
         if current and not current.get("auto"):

@@ -128,3 +128,18 @@ def test_tavily_key_enables_research():
 
     assert "tavily" in summary["providers"]
     assert provider_manager.get_tavily() is not None
+
+
+def test_route_exclude_removes_provider_from_auto_routes():
+    summary = apply_streamlit_secrets(
+        {
+            "GEMINI_API_KEY": "gemini-secret",
+            "GROQ_API_KEY": "groq-secret",
+            "ROUTE_EXCLUDE": "gemini",
+        }
+    )
+
+    assert "gemini" in summary["providers"]  # key tetap tersimpan
+    coding = provider_manager.get_routes()["coding"]
+    assert coding["provider"] == "groq"
+    assert all(item["provider"] != "gemini" for item in coding["fallbacks"])

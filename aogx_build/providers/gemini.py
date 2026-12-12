@@ -15,6 +15,7 @@ class GeminiProvider(BaseProvider):
     docs_url = "https://ai.google.dev/api/generate-content"
     base_url = "https://generativelanguage.googleapis.com/v1beta"
     capabilities = ("general", "reasoning", "coding", "vision")
+    max_output_tokens = 8192
 
     def _headers(self, api_key: str) -> dict[str, str]:
         return {"x-goog-api-key": api_key, "Content-Type": "application/json"}
@@ -98,7 +99,7 @@ class GeminiProvider(BaseProvider):
         if response.status_code >= 400:
             raise ProviderError(
                 self.id,
-                f"Generate content failed ({response.status_code}): {response.text[:800]}",
+                f"{self.name} gagal membuat konten ({response.status_code}): {response.text[:600]}",
                 response.status_code,
                 response.status_code in {408, 429} or response.status_code >= 500,
             )

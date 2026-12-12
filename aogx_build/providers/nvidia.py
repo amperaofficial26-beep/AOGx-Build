@@ -8,6 +8,7 @@ class NvidiaProvider(OpenAICompatibleProvider):
     docs_url = "https://docs.api.nvidia.com/nim/reference/llm-apis"
     base_url = "https://integrate.api.nvidia.com/v1"
     token_parameter = "max_tokens"
+    max_output_tokens = 8000
 
     def list_models(self, api_key: str):
         # NVIDIA documents per-model API pages but not a verified generic

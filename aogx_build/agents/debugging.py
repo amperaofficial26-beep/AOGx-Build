@@ -22,8 +22,16 @@ class DebuggingAgent(BaseAgent):
         if not bugs:
             context.event("debugging_skipped", "Tidak ada bug terbuka untuk dianalisis.")
             return {"status": "no_bugs", "patches": []}
-        context.event("debugging_started", f"Debugging Agent menganalisis {len(bugs)} masalah terbuka.")
-        candidate_files = self._candidate_files(context, bugs)
+        # Fokus ke temuan blocking (critical/high) supaya permintaan model kecil,
+        # jawabannya tidak terpotong, dan patch benar-benar dihasilkan.
+        blocking = [bug for bug in bugs if bug.get("severity") in {"critical", "high"}]
+        focus = blocking or bugs
+        context.event(
+            "debugging_started",
+            f"Debugging Agent menganalisis {len(focus)} masalah terbuka "
+            f"({len(blocking)} blocking dari {len(bugs)} temuan).",
+        )
+        candidate_files = self._candidate_files(context, focus)
         patches: dict[str, str] = {}
         diagnosis = ""
         if context.providers.has_route("coding") and candidate_files:
@@ -41,7 +49,7 @@ class DebuggingAgent(BaseAgent):
                                 "Escape newlines inside JSON strings. Never include secrets."
                             ),
                         },
-                        {"role": "user", "content": f"Bugs:\n{json_dumps(bugs)}\n\nCandidate files:\n{json_dumps(self._read_files(context.workdir, candidate_files))}\n\nSpecification:\n{json_dumps(context.specification)}"},
+                        {"role": "user", "content": f"Bugs:\n{json_dumps(focus[:6])}\n\nCandidate files:\n{json_dumps(self._read_files(context.workdir, candidate_files))}\n\nSpecification:\n{json_dumps(context.specification)}"},
                     ],
                     project_id=context.project_id,
                     task_id=context.task_id,
