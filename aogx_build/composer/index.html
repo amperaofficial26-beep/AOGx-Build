@@ -43,8 +43,8 @@ input[type=file]{display:none}
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
-    if(window.__aogiChatUi === 'v6') return;
-    window.__aogiChatUi = 'v6';
+    if(window.__aogiChatUi === 'v7') return;
+    window.__aogiChatUi = 'v7';
     var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
     var DOCK_GAP = 10;    // jarak tepi bawah kartu ke tepi atas kotak input
     var ENTER_MS = 1100;  // umur class animasi masuk
@@ -170,10 +170,21 @@ input[type=file]{display:none}
       var top = rect.top + (info && isFinite(info.top) ? info.top : Math.max(0, rect.height - 152));
       return { top: top, left: rect.left, width: rect.width };
     }
+    // Tinggi ruang yang harus disisakan di dasar area scroll supaya konten
+    // terakhir tidak tertutup kolom input. Dihitung dari posisi kotak input
+    // sebenarnya (bukan angka tetap), jadi ikut menyesuaikan layar pendek.
+    function reportSpace(box){
+      try{
+        var space = Math.round(window.innerHeight - box.top + 18);
+        if(space < 120 || space > 640) return;
+        document.documentElement.style.setProperty('--aogi-composer-space', space + 'px');
+      }catch(err){}
+    }
     function positionDock(){
       var dock = activeDock();
-      if(!dock) return;
       var box = composerBox();
+      if(box) reportSpace(box);
+      if(!dock) return;
       if(!box) return;
       dock.style.bottom = Math.round(window.innerHeight - box.top + DOCK_GAP) + 'px';
       dock.style.left = Math.round(box.left + box.width / 2) + 'px';
@@ -202,6 +213,7 @@ input[type=file]{display:none}
     /* ---------- Auto-scroll: pesan baru harus terlihat ---------- */
     var nearBottom = true;
     var lastMsgCount = -1;
+    var lastScrollHeight = 0;
     function scrollBox(){
       var el = document.querySelector('[data-testid="stMain"]');
       return (el && el.scrollHeight > el.clientHeight + 2) ? el : null;
@@ -222,15 +234,23 @@ input[type=file]{display:none}
       }catch(err){}
     }
     function trackScroll(){ nearBottom = atBottom(); }
-    // Pesan baru tergulung ke bawah hanya bila pengguna memang sedang di bawah
-    // (tidak merampas posisi gulir saat ia membaca pesan lama).
+    function contentHeight(){
+      var el = scrollBox();
+      return el ? el.scrollHeight : document.documentElement.scrollHeight;
+    }
+    // Konten baru (pesan, baris log build, panel live) tergulung ke bawah hanya
+    // bila pengguna memang sedang di bawah — tidak merampas posisi gulir saat
+    // ia membaca pesan lama. Log build tumbuh tiap beberapa detik tanpa
+    // menambah jumlah pesan, jadi tinggi konten ikut dipantau; tanpa ini baris
+    // log terbaru berhenti di balik kolom input.
     function followMessages(){
       var count = document.querySelectorAll('.aogi-msg').length;
-      if(count !== lastMsgCount){
-        var grew = lastMsgCount >= 0 && count > lastMsgCount;
-        lastMsgCount = count;
-        if(grew && nearBottom) toBottom();
-      }
+      var height = contentHeight();
+      var grew = (lastMsgCount >= 0 && count > lastMsgCount)
+              || (lastScrollHeight > 0 && height > lastScrollHeight + 8);
+      lastMsgCount = count;
+      lastScrollHeight = height;
+      if(grew && nearBottom) toBottom();
       nearBottom = atBottom();
     }
     var dockOpen = null;
@@ -244,7 +264,8 @@ input[type=file]{display:none}
       document.querySelectorAll('.aogi-msg').forEach(revealMarker);
       var dock = activeDock();
       markDockOpen(!!dock);
-      if(dock){ positionDock(); enterDock(dock); }
+      positionDock();
+      if(dock) enterDock(dock);
     }
 
     /* ---------- Debu: kartu rontok ke bawah saat dijawab ---------- */
@@ -451,5 +472,5 @@ post('streamlit:componentReady',{apiVersion:1});resize();
 window.addEventListener('resize',reportBox);
 setInterval(reportBox,600);
 try{if(window.ResizeObserver){const ro=new ResizeObserver(reportBox);ro.observe(document.querySelector('.wrap'));ro.observe(document.querySelector('.box'))}}catch(err){}
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v6'){window.parent.__aogiKitInjected='v6';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v7'){window.parent.__aogiKitInjected='v7';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>

@@ -72,6 +72,11 @@ def _css(open_: bool) -> str:
    panel lampiran/pengaturan komposer sedang terbuka. */
 html.aogi-dock-open:not(.aogi-composer-panel) [data-testid="stElementContainer"]:has(iframe[title$="aogx_composer"]),
 html.aogi-dock-open:not(.aogi-composer-panel) [data-testid="stElementContainer"]:has(iframe[title$="aogx_composer"]) iframe{{clip-path:inset(var(--aogi-composer-padtop,124px) 0 0 0)}}
+/* Ruang bawah untuk kolom input yang melayang di dasar viewport.
+   Komposer tingginya ±300px (124px area panel lampiran/pengaturan + 146px kotak
+   input + jeda). Tanpa padding sebanyak itu, baris log/status build terakhir
+   tertutup kolom input dan tidak bisa digulir ke atasnya. */
+[data-testid="stMainBlockContainer"]{{padding-bottom:var(--aogi-composer-space,300px)!important}}
 @media(max-width:{BREAKPOINT_COLLAPSED}px){{.st-key-aogx_nav_toggle{{display:none!important}}}}
 """
     collapsed = _collapsed_rules()

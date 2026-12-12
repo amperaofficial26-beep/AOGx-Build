@@ -307,8 +307,8 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "parent.__aogiKitInjected" in composer
     assert "if(window.__aogiKitInjected" not in composer  # composer tidak membaca guard kit
     # Guard kit harus versi-bernilai (menyembuhkan halaman yang masih stale).
-    assert "if(window.__aogiChatUi === 'v6') return;" in composer
-    assert "window.__aogiChatUi = 'v6';" in composer
+    assert "if(window.__aogiChatUi === 'v7') return;" in composer
+    assert "window.__aogiChatUi = 'v7';" in composer
     # Kontrak pembacaan kit terhadap markup kartu (lihat tests/js/kit_harness.js).
     assert "aogiCardSend" in composer
     assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
@@ -356,6 +356,32 @@ def test_composer_padding_is_click_through_while_dock_is_open():
     assert "aogi-composer-panel" in composer
     # Kit menandai halaman induk selama dock tampil.
     assert "aogi-dock-open" in composer
+
+
+def test_main_container_reserves_room_for_floating_composer():
+    """Bug: baris log/status build terakhir tertutup kolom input.
+
+    Kolom input melayang di dasar viewport setinggi ±300px (124px area panel
+    lampiran/pengaturan + 146px kotak input + jeda), sedangkan area scroll hanya
+    punya padding bawah bawaan. Akibatnya baris log terakhir tidak pernah bisa
+    digulir ke atas kolom input — tertutup selamanya.
+    """
+    from aogx_build.sidebar import _css
+
+    css = _css(True)
+    # Padding bawah area scroll memakai tinggi kolom input yang dilaporkan kit,
+    # dengan 300px sebagai cadangan bila JS belum jalan.
+    assert (
+        '[data-testid="stMainBlockContainer"]{padding-bottom:var(--aogi-composer-space,300px)!important}'
+        in css
+    )
+    # Kit mengikuti pertumbuhan konten (log build bertambah tanpa pesan baru).
+    composer = (ROOT / "aogx_build" / "composer" / "index.html").read_text(encoding="utf-8")
+    assert "function contentHeight(" in composer
+    assert "lastScrollHeight" in composer
+    # Ruang dihitung dari posisi kotak input sebenarnya, bukan angka tetap.
+    assert "function reportSpace(" in composer
+    assert "--aogi-composer-space" in composer
 
 
 def test_thinking_phase_hides_hero_before_card_dock(monkeypatch):
