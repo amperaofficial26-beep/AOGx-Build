@@ -227,3 +227,190 @@ def test_composer_repo_action_is_routed_not_treated_as_message(monkeypatch):
     assert not app.exception
     assert app.session_state["aogi_messages"] == []
     assert app.session_state["aogi_repo_dialog"] is True
+
+
+OAUTH_SECRETS = {
+    "GITHUB_CLIENT_ID": "cid-github",
+    "GITHUB_CLIENT_SECRET": "sec-github",
+    "GITLAB_CLIENT_ID": "cid-gitlab",
+    "GITLAB_CLIENT_SECRET": "sec-gitlab",
+    "AOGI_APP_URL": "https://aogx-build.streamlit.app",
+}
+
+
+def _oauth_script(body: str) -> str:
+    return _panel_script(
+        "from aogx_build.repo_panel import complete_oauth, oauth_status, start_oauth\n" + body
+    )
+
+
+def test_oauth_status_ready_only_with_client_id_secret_and_app_url(monkeypatch):
+    from aogx_build.repo_panel import oauth_status
+
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: {})
+    app = AppTest.from_string(_oauth_script("st.session_state['status'] = oauth_status('github')\n"), default_timeout=30)
+    app.run()
+    assert app.session_state["status"]["ready"] is False
+
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    app = AppTest.from_string(_oauth_script("st.session_state['status'] = oauth_status('github')\n"), default_timeout=30)
+    app.run()
+    status = app.session_state["status"]
+    assert status["ready"] is True
+    assert status["redirect"] == "https://aogx-build.streamlit.app/"
+
+
+def test_start_oauth_stores_state_pkce_and_url(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    app = AppTest.from_string(
+        _oauth_script("st.session_state['url'] = start_oauth('github')\n"),
+        default_timeout=30,
+    )
+    app.run()
+
+    assert not app.exception
+    url = app.session_state["url"]
+    assert url.startswith("https://github.com/login/oauth/authorize?")
+    assert "code_challenge_method=S256" in url
+    assert f"state={app.session_state['aogi_oauth_state']}" in url
+    assert app.session_state["aogi_oauth_host"] == "github"
+    assert app.session_state["aogi_oauth_autostart"] is True
+    assert app.session_state["aogi_oauth_verifier"]
+
+
+def test_start_oauth_without_configuration_returns_empty(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: {})
+    app = AppTest.from_string(
+        _oauth_script("st.session_state['url'] = start_oauth('gitlab')\n"),
+        default_timeout=30,
+    )
+    app.run()
+
+    assert app.session_state["url"] == ""
+    assert "aogi_oauth_state" not in app.session_state
+
+
+def test_complete_oauth_connects_account_without_manual_token(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    exchanged: dict[str, object] = {}
+
+    def fake_exchange(host, *, client_id, client_secret, code, redirect, code_verifier=None, base_url=""):
+        exchanged.update({"host": host, "client_id": client_id, "code": code, "redirect": redirect, "verifier": code_verifier})
+        return "gho_token_oauth"
+
+    monkeypatch.setattr(repos, "exchange_code", fake_exchange, raising=False)
+    monkeypatch.setattr("aogx_build.oauth.exchange_code", fake_exchange)
+    monkeypatch.setattr(repos, "verify", lambda host, token, base_url=None: {"login": "ampera", "base_url": "https://api.github.com"})
+    monkeypatch.setattr(repos, "list_repositories", lambda host, token, base_url=None, limit=60: [{"value": "ampera/kasir", "default_branch": "main", "private": "tidak"}])
+
+    app = AppTest.from_string(
+        _oauth_script("st.session_state['ok'] = complete_oauth({'code': 'kode-1', 'state': 'st-1'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_oauth_state"] = "st-1"
+    app.session_state["aogi_oauth_verifier"] = "verifier-1"
+    app.session_state["aogi_oauth_host"] = "github"
+    app.session_state["aogi_repo"] = {**CONNECTED_STATE, "token": "", "login": "", "repos": []}
+
+    app.run()
+
+    assert not app.exception
+    assert app.session_state["ok"] is True
+    state = app.session_state["aogi_repo"]
+    assert state["token"] == "gho_token_oauth"
+    assert state["login"] == "ampera"
+    assert state["repos"][0]["value"] == "ampera/kasir"
+    assert exchanged == {
+        "host": "github",
+        "client_id": "cid-github",
+        "code": "kode-1",
+        "redirect": "https://aogx-build.streamlit.app/",
+        "verifier": "verifier-1",
+    }
+    # Percobaan OAuth dibersihkan supaya tidak diulang saat refresh.
+    assert "aogi_oauth_state" not in app.session_state
+
+
+def test_complete_oauth_rejects_state_mismatch(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    called: list[str] = []
+    monkeypatch.setattr("aogx_build.oauth.exchange_code", lambda *a, **k: called.append("x") or "token")
+
+    app = AppTest.from_string(
+        _oauth_script("st.session_state['ok'] = complete_oauth({'code': 'kode-1', 'state': 'palsu'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_oauth_state"] = "st-asli"
+    app.session_state["aogi_oauth_host"] = "github"
+
+    app.run()
+
+    assert app.session_state["ok"] is False
+    assert called == []
+    assert "State OAuth tidak cocok" in app.session_state["aogi_repo"]["note"]
+
+
+def test_complete_oauth_handles_user_cancel(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    app = AppTest.from_string(
+        _oauth_script("st.session_state['ok'] = complete_oauth({'error': 'access_denied', 'error_description': 'User denied'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_oauth_state"] = "st-1"
+
+    app.run()
+
+    assert app.session_state["ok"] is False
+    assert "dibatalkan" in app.session_state["aogi_repo"]["note"]
+
+
+def test_complete_oauth_reports_exchange_failure(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+
+    def raise_error(*args, **kwargs):
+        raise repos.RepoError("GitHub menolak token ini (401).")
+
+    monkeypatch.setattr("aogx_build.oauth.exchange_code", raise_error)
+
+    app = AppTest.from_string(
+        _oauth_script("st.session_state['ok'] = complete_oauth({'code': 'kode-1', 'state': 'st-1'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_oauth_state"] = "st-1"
+    app.session_state["aogi_oauth_verifier"] = "v"
+    app.session_state["aogi_oauth_host"] = "github"
+
+    app.run()
+
+    assert app.session_state["ok"] is False
+    assert "Otorisasi gagal" in app.session_state["aogi_repo"]["note"]
+    assert "401" in app.session_state["aogi_repo"]["note"]
+
+
+def test_authorize_action_opens_dialog_when_oauth_not_configured(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: {})
+    monkeypatch.setattr("streamlit.rerun", lambda *args, **kwargs: None)
+    app = AppTest.from_string(
+        _panel_script("handle_repo_action({'action': 'authorize', 'host': 'gitlab'})\n"),
+        default_timeout=30,
+    )
+
+    app.run()
+
+    assert app.session_state["aogi_repo_dialog"] is True
+    assert "OAuth GitLab belum aktif" in app.session_state["aogi_repo"]["note"]
+
+
+def test_authorize_action_starts_oauth_when_configured(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    monkeypatch.setattr("streamlit.rerun", lambda *args, **kwargs: None)
+    app = AppTest.from_string(
+        _panel_script("handle_repo_action({'action': 'authorize', 'host': 'github'})\n"),
+        default_timeout=30,
+    )
+
+    app.run()
+
+    assert not app.exception
+    assert str(app.session_state["aogi_oauth_url"]).startswith("https://github.com/login/oauth/authorize?")
+    assert "aogi_repo_dialog" not in app.session_state

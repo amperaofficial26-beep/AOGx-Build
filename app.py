@@ -52,9 +52,12 @@ from aogx_build.live_log import (
 )
 from aogx_build.live_log import load_css as load_live_log_css
 from aogx_build.repo_panel import (
+    OAUTH_HANDLED_KEY,
     REPO_DIALOG_KEY,
+    complete_oauth,
     create_project_branch,
     handle_repo_action,
+    render_auto_redirect,
     repo_composer_props,
     repo_connect_dialog,
     repo_state,
@@ -1095,6 +1098,13 @@ def main() -> None:
     ensure_session()
     if render_sidebar() != "agent":
         return  # Dashboard, Task, Support, dan Settings sengaja dikosongkan dulu
+    # Callback OAuth (?code=&state=) ditangani sekali per sesi, lalu query dibersihkan.
+    query = dict(st.query_params)
+    if query.get("code") or query.get("error"):
+        if not st.session_state.get(OAUTH_HANDLED_KEY):
+            st.session_state[OAUTH_HANDLED_KEY] = True
+            complete_oauth(query)
+    render_auto_redirect()
     if st.session_state["aogi_messages"]:
         render_messages()
     elif (

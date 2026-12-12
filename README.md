@@ -108,25 +108,33 @@ Batasan Streamlit Community Cloud:
 
 ### Menautkan repositori GitHub / GitLab
 
-Di samping ikon pengaturan pada kolom chat ada **ikon tautan**. Alurnya:
+Di samping ikon pengaturan pada kolom chat ada **ikon tautan** yang membuka panel **Connections**: daftar GitHub dan GitLab dengan toggle di kanannya.
 
-1. Klik ikon tautan → pilih **GitHub** atau **GitLab** → dialog token terbuka.
-2. Buat personal access token:
-   - GitHub: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, centang scope `repo`.
-   - GitLab: **Preferences → Access tokens**, centang `api` (atau `read_repository` + `write_repository`).
-3. Tempel token, tekan **Simpan & uji koneksi**. Token hanya disimpan di memori sesi, tidak ditulis ke disk, dan tidak pernah dikirim ke model AI.
-4. Setelah terhubung, di atas kolom chat muncul pemilih **repo** dan **branch sumber**. Begitu build dimulai, AOGI membuat branch kerja baru (`aogi/<nama-aplikasi>-<bulan><tanggal>-<jam><menit>`) dari branch yang dipilih dan menampilkannya di tempat pemilih branch.
+**Alur normal (tanpa menempel token):**
+1. Nyalakan toggle **GitHub** atau **GitLab** → aplikasi mengarahkan ke halaman otorisasi resmi provider.
+2. Setujui akses (GitHub: `repo read:user`; GitLab: `api read_user`).
+3. Provider mengembalikan `?code=…&state=…` ke aplikasi; kode ditukar menjadi access token di server memakai `client_secret`, lalu akun tersimpan di sesi. State dan PKCE (S256) diverifikasi lebih dulu.
+4. Setelah terhubung, togglenya menyala dan di atas kolom chat muncul pemilih **repo** + **branch sumber**. Saat build dimulai, AOGI membuat branch kerja `aogi/<nama>-<mmdd-hhmm>` dan menampilkannya.
 
-Untuk deployment (mis. Streamlit Community Cloud), simpan token di **Streamlit Secrets** supaya tidak perlu menempel ulang setiap sesi:
+**Yang perlu disiapkan sekali oleh pemilik aplikasi** (OAuth app harus terdaftar di provider):
+1. GitHub → *Settings → Developer settings → **OAuth Apps** → New OAuth App*. Isi *Homepage URL* dan *Authorization callback URL* dengan URL aplikasi, mis. `https://aogx-build.streamlit.app/` (harus persis, termasuk `/`).
+2. GitLab → *Preferences → **Applications** → New application*. Redirect URI sama; centang scope `api` dan `read_user`.
+3. Simpan kredensialnya di **Streamlit Secrets**:
 
 ```toml
-GITHUB_TOKEN = "ghp_…"
-# atau
-GITLAB_TOKEN = "glpat-…"
-GITLAB_URL = "https://gitlab.com"   # opsional, untuk GitLab self-hosted
+GITHUB_CLIENT_ID = "Iv1.…"
+GITHUB_CLIENT_SECRET = "…"
+GITLAB_CLIENT_ID = "…"
+GITLAB_CLIENT_SECRET = "…"
+GITLAB_URL = "https://gitlab.com"        # opsional, untuk self-hosted
+AOGI_APP_URL = "https://aogx-build.streamlit.app"   # paksa redirect URI bila Host header bukan domain publik
 ```
 
-Kalau koneksi gagal, pesan galat menyebutkan penyebabnya (token ditolak/izin kurang, kuota API habis, repo atau branch tidak ditemukan) tanpa menampilkan isi token. Pembuatan branch yang gagal tidak menggagalkan build — aplikasi tetap dibangun dan branch bisa dibuat manual.
+Redirect URI yang dipakai aplikasi ditampilkan pada dialog Connections (dari `AOGI_APP_URL`, atau header `Host`/`X-Forwarded-Proto`) — samakan persis dengan yang didaftarkan di provider. Kalau OAuth belum dikonfigurasi, toggle tampil nonaktif dan aplikasi menampilkan cara mengisinya.
+
+**Cadangan: token manual.** Buka *Pakai token manual (cadangan)* di dialog yang sama — GitHub: PAT classic dengan scope `repo`; GitLab: scope `api`. Token (manual maupun OAuth) hanya tersimpan di memori sesi, tidak ditulis ke disk/DB, tidak dikirim ke model AI, dan ditampilkan tersamar (`••••1234`). Bisa juga disediakan lewat secrets `GITHUB_TOKEN`/`GITLAB_TOKEN`.
+
+Kalau koneksi gagal, pesan menyebutkan penyebabnya (token/code ditolak, scope kurang, state tidak cocok, kuota API habis, repo/branch tidak ditemukan) tanpa menampilkan isi token. Pembuatan branch yang gagal tidak menggagalkan build.
 
 ### Konfigurasi provider
 
