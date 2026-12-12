@@ -163,6 +163,71 @@ def test_regenerate_reuses_last_user_message():
     assert roles == ["user", "assistant"]  # tidak ada pesan user duplikat
 
 
+def test_chat_message_shows_before_provider_reply(monkeypatch):
+    """Bug: pesan chat kedua dan seterusnya tidak muncul.
+
+    Dulu jawaban provider diminta di run yang sama *sebelum* riwayat dirender,
+    jadi selama provider berpikir (bisa puluhan detik, plus retry antar
+    provider) layar tidak berubah sama sekali — pesan pengguna maupun AI belum
+    tampil. Sekarang pesan pengguna masuk riwayat + ``st.rerun()`` lebih dulu,
+    lalu provider dipanggil di run berikutnya (``process_chat_pending``) dengan
+    loader di dock atas kolom input dan di dalam alur chat.
+    """
+    import streamlit as st
+
+    from aogx_build.chat import provider_manager
+    from aogx_build.providers.base import ChatResponse
+
+    runs: list[list[str]] = []
+    seen: dict[str, object] = {}
+    original_markdown = st.markdown
+    original_config = st.set_page_config
+
+    def config_spy(*args: object, **kwargs: object) -> object:
+        runs.append([])
+        return original_config(*args, **kwargs)
+
+    def markdown_spy(body: object, *args: object, **kwargs: object) -> object:
+        if isinstance(body, str) and runs:
+            runs[-1].append(body)
+        return original_markdown(body, *args, **kwargs)
+
+    def complete_spy(capability: str, messages: list[dict[str, object]], **kwargs: object) -> ChatResponse:
+        current = runs[-1]
+        seen["last_message_indexed"] = "id" in st.session_state["aogi_messages"][-1]
+        seen["user_marker_rendered"] = any('data-role="user"' in body for body in current)
+        seen["pending_dock_rendered"] = any("aogi-card-dock--think" in body for body in current)
+        return ChatResponse(text="jawaban uji", provider="uji", model="uji")
+
+    monkeypatch.setattr(st, "set_page_config", config_spy)
+    monkeypatch.setattr(st, "markdown", markdown_spy)
+    monkeypatch.setattr(provider_manager, "complete", complete_spy)
+
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogx_composer"] = submission("halo pertama", id="chat-1")
+    app.run()
+    app.session_state["aogx_composer"] = submission("halo kedua", id="chat-2")
+    app.run()
+
+    assert not app.exception
+    # Saat provider dipanggil, pesan pengguna sudah dirender (punya id) dan
+    # dock 'Thinking' sudah dikirim ke browser.
+    assert seen["last_message_indexed"] is True
+    assert seen["user_marker_rendered"] is True
+    assert seen["pending_dock_rendered"] is True
+    assert [m["role"] for m in app.session_state["aogi_messages"]] == [
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+    ]
+    # Flag tertunda tidak boleh tertinggal (kalau tertinggal, jawaban dobel).
+    assert "aogi_chat_pending" not in app.session_state
+    assert "jawaban uji" in app.session_state["aogi_messages"][-1]["content"]
+    # Dock loader hanya selama menunggu — setelah dijawab harus hilang.
+    assert not any('aogi-card-dock--think"' in item.value for item in app.markdown)
+
+
 def test_write_panel_html_streams_lines_then_closes():
     from aogx_build.chat_ui import write_panel_html
 
@@ -217,8 +282,8 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "parent.__aogiKitInjected" in composer
     assert "if(window.__aogiKitInjected" not in composer  # composer tidak membaca guard kit
     # Guard kit harus versi-bernilai (menyembuhkan halaman yang masih stale).
-    assert "if(window.__aogiChatUi === 'v4') return;" in composer
-    assert "window.__aogiChatUi = 'v4';" in composer
+    assert "if(window.__aogiChatUi === 'v5') return;" in composer
+    assert "window.__aogiChatUi = 'v5';" in composer
     # Kontrak pembacaan kit terhadap markup kartu (lihat tests/js/kit_harness.js).
     assert "aogiCardSend" in composer
     assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
