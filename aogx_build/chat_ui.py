@@ -59,12 +59,13 @@ _ICONS = {
 }
 
 # A. Output Application Card (Wajib)
+# GitHub tidak lagi jadi pilihan di sini — integrasi repository akan menjadi
+# fitur tersendiri, bukan format output aplikasi.
 FORMAT_OPTIONS: list[tuple[str, str, str, str]] = [
-    ("html", "Website HTML", "HTML, CSS, JavaScript. Cocok untuk website statis dan aplikasi sederhana.", "code"),
+    ("html", "HTML Chrome", "HTML, CSS, dan JavaScript murni yang berjalan di browser. Cocok untuk website statis dan aplikasi sederhana.", "code"),
     ("webapp", "Web Application", "Aplikasi web dengan frontend, backend, API, database, dan fitur kompleks.", "globe"),
-    ("streamlit", "Python / Streamlit", "Dashboard, aplikasi data, AI tools, dan aplikasi berbasis Python.", "chart"),
+    ("streamlit", "Python", "Dashboard, aplikasi data, AI tools, dan aplikasi berbasis Python.", "chart"),
     ("source", "Raw Source Code", "Hanya kode sumber sesuai permintaan, tanpa harus membuat paket aplikasi lengkap.", "code"),
-    ("github", "GitHub", "Simpan dan kelola kode di repository GitHub — terpisah dari framework Streamlit.", "github"),
 ]
 FORMAT_LABELS = {value: label for value, label, _, _ in FORMAT_OPTIONS}
 # Peta target backend → format yang dipreselect di kartu A.
@@ -76,17 +77,19 @@ FORMAT_FOR_TARGET = {
     "react": "webapp",
     "nextjs": "webapp",
 }
-# Format terpilih → target build (dipakai hanya bila berbeda dari preselect).
-A_TARGET_MAP = {"html": "static-web", "webapp": "flask", "streamlit": "streamlit-github", "source": "static-web", "github": "streamlit-github"}
+# Format terpilih → target build bila pengguna tidak memilih teknologi sendiri.
+A_TARGET_MAP = {"html": "static-web", "webapp": "react", "streamlit": "streamlit-github", "source": "static-web"}
+# Format yang sudah menentukan hasilnya sendiri: kartu teknologi tidak perlu
+# ditampilkan (memilih "HTML Chrome" sudah jelas HTML/CSS/JS).
+FORMATS_WITHOUT_STACK = {"html"}
 
 # B. Technology Stack Card
 STACK_OPTIONS: list[tuple[str, str]] = [
     ("ai", "AI menentukan teknologi terbaik."),
     ("react", "React + Vite."),
     ("nextjs", "Next.js."),
-    ("vue", "Vue.js."),
     ("htmlcss", "HTML + CSS + JavaScript."),
-    ("streamlit", "Python + Streamlit."),
+    ("streamlit", "Python."),
     ("custom", "Custom stack."),
 ]
 STACK_LABELS = dict(STACK_OPTIONS)
@@ -94,12 +97,14 @@ STACK_REASONS = {
     "ai": "AI menilai kebutuhan aplikasi Anda lalu memilih stack yang paling langsung untuk format terpilih.",
     "react": "React + Vite cocok untuk aplikasi web interaktif dengan banyak komponen dan siklus pengembangan cepat.",
     "nextjs": "Next.js memberi routing siap pakai, SSR, dan SEO kuat untuk aplikasi web produksi.",
-    "vue": "Vue.js ringan dan mudah dipelajari, cocok untuk antarmuka yang bertumbuh cepat.",
-    "htmlcss": "HTML + CSS + JavaScript paling langsung untuk format Website HTML — cepat, statis, tanpa dependensi.",
-    "streamlit": "Python + Streamlit paling cepat membangun dashboard dan tool berbasis Python.",
+    "htmlcss": "HTML + CSS + JavaScript paling langsung untuk format HTML Chrome — cepat, statis, tanpa dependensi.",
+    "streamlit": "Python paling pas untuk dashboard, pengolahan data, dan tool internal.",
     "custom": "Custom stack dipakai bila instruksi Anda menyebut teknologi spesifik yang wajib dipakai.",
 }
-STACK_FOR_FORMAT = {"html": "htmlcss", "webapp": "react", "streamlit": "streamlit", "source": "htmlcss", "github": "streamlit"}
+STACK_FOR_FORMAT = {"html": "htmlcss", "webapp": "react", "streamlit": "streamlit", "source": "htmlcss"}
+# Stack terpilih → target generator yang benar-benar menghasilkan kode stack itu.
+# Hanya stack yang punya generator nyata yang boleh muncul di kartu.
+STACK_TARGET_MAP = {"react": "react", "nextjs": "nextjs", "htmlcss": "static-web", "streamlit": "streamlit-github"}
 
 # E. Feature Scope Card
 PRIORITY_OPTIONS = [("wajib", "Wajib"), ("diinginkan", "Diinginkan"), ("nanti", "Nanti")]
@@ -193,6 +198,22 @@ def recommend_stack(fmt: str) -> str:
     return STACK_FOR_FORMAT.get(fmt, "htmlcss")
 
 
+def resolve_target(fmt: str, stack: str = "", *, explicit: str | None = None) -> str:
+    """Target build ditentukan teknologi yang dipilih, bukan sekadar teks instruksi.
+
+    Dulu pilihan kartu teknologi hanya ditempel sebagai kalimat di instruksi,
+    jadi memilih Next.js tetap menghasilkan aplikasi HTML. Sekarang stack
+    memilih generator yang sesuai; ``explicit`` (prefix seperti ``/flask``)
+    hanya dipakai kalau pengguna tidak menentukan teknologi di kartu.
+    """
+    mapped = STACK_TARGET_MAP.get(str(stack or ""))
+    if mapped:
+        return mapped
+    if explicit:
+        return explicit
+    return A_TARGET_MAP.get(str(fmt or ""), "static-web")
+
+
 def stack_label_reason(value: str) -> tuple[str, str]:
     label = STACK_LABELS.get(value, STACK_LABELS["ai"])
     reason = STACK_REASONS.get(value, STACK_REASONS["ai"])
@@ -231,8 +252,8 @@ def _format_body(answers: dict[str, Any], done: bool) -> str:
         '<div class="aogi-card-sub">Pertanyaan dari AI: &ldquo;Aplikasi ini ingin dibuat dalam bentuk apa?&rdquo;</div>'
         f'<div class="aogi-card-grid">{options}</div>'
         + _actions("format", confirm_label="Konfirmasi format", enabled=bool(selected), done=done)
-        + '<div class="aogi-card-note">Wajib. Catatan: GitHub adalah tempat penyimpanan dan pengelolaan kode — '
-        "pilihan terpisah dari framework Streamlit.</div>"
+        + '<div class="aogi-card-note">Wajib. Pilih bentuk hasil yang paling dekat dengan kebutuhan aplikasi Anda; '
+        "pilihan ini menentukan kode yang dibuat.</div>"
     )
 
 

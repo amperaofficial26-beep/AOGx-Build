@@ -23,15 +23,16 @@ from aogx_build.api.routes import (
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
 from aogx_build.chat_ui import (
-    A_TARGET_MAP,
     BACKEND_LABELS,
     EXTRA_LABELS,
     FORMAT_FOR_TARGET,
     FORMAT_LABELS,
+    FORMATS_WITHOUT_STACK,
     STACK_LABELS,
     card_html,
     extract_features,
     recommend_stack,
+    resolve_target,
     run_guide_text,
     stack_label_reason,
     write_panel_html,
@@ -604,7 +605,14 @@ def _advance_wizard(new_step: str) -> None:
     wizard["card_token"] = _new_card_token()
 
 
-def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: bool) -> None:
+def start_wizard(
+    instruction: str,
+    target: str,
+    *,
+    unreadable: bool,
+    truncated: bool,
+    explicit: str | None = None,
+) -> None:
     """Mulai wizard kartu sebelum build dieksekusi (kartu A wajib dijawab)."""
     preselect = FORMAT_FOR_TARGET.get(target, "html")
     features = extract_features(instruction)
@@ -613,6 +621,7 @@ def start_wizard(instruction: str, target: str, *, unreadable: bool, truncated: 
         "card_token": _new_card_token(),
         "instruction": instruction,
         "target": target,
+        "explicit_target": explicit,
         "preselect": preselect,
         "answers": {"format": preselect},
         "features": features,
@@ -685,8 +694,12 @@ def _finalize_wizard(*, skip: bool) -> None:
     if not skip:
         instruction = enrich_wizard_instruction(instruction, wizard)
         fmt = str(answers.get("format") or wizard.get("preselect") or "html")
-        if fmt != wizard.get("preselect"):
-            target = A_TARGET_MAP.get(fmt, target)
+        # Pilihan teknologi benar-benar menentukan generator yang dipakai.
+        target = resolve_target(
+            fmt,
+            str(answers.get("stack") or ""),
+            explicit=str(wizard.get("explicit_target") or "") or None,
+        )
     _launch_build(
         instruction,
         target,
@@ -768,6 +781,7 @@ def render_thinking_dock(phase: dict[str, Any]) -> None:
         str(phase.get("target") or "static-web"),
         unreadable=bool(phase.get("unreadable")),
         truncated=bool(phase.get("truncated")),
+        explicit=str(phase.get("explicit_target") or "") or None,
     )
     st.rerun()
 
@@ -790,7 +804,19 @@ def handle_card_response(card: dict[str, Any]) -> None:
     if step == "format":
         if value in FORMAT_LABELS:
             answers["format"] = value
-            _advance_wizard("stack")
+            if value in FORMATS_WITHOUT_STACK:
+                # "HTML Chrome" sudah menentukan hasilnya: tidak perlu kartu
+                # teknologi kedua yang hanya membingungkan.
+                answers["stack"] = recommend_stack(value)
+                answers["stack_via"] = "format"
+                label, reason = stack_label_reason(answers["stack"])
+                append_message(
+                    "assistant",
+                    f"**Stack dipilih:** {label}\n\nAlasan pemilihan stack: {reason}",
+                )
+                _advance_wizard("features")
+            else:
+                _advance_wizard("stack")
     elif step == "stack":
         if value in {"recommend", "ai"}:
             fmt = str(answers.get("format") or wizard.get("preselect") or "html")
@@ -913,8 +939,10 @@ def handle_prompt(
         st.rerun()
 
     parsed_target, instruction = parse_prompt(text)
+    explicit_target = None
     if text.split(maxsplit=1)[0].lower() in TARGET_PREFIXES:
         target = parsed_target
+        explicit_target = parsed_target
     elif target not in TARGET_LABELS:
         target = "static-web"
     if contexts:
@@ -933,6 +961,7 @@ def handle_prompt(
         st.session_state["aogi_think"] = {
             "instruction": instruction,
             "target": target,
+            "explicit_target": explicit_target,
             "unreadable": unreadable,
             "truncated": truncated,
             "started": time.monotonic(),
@@ -940,7 +969,13 @@ def handle_prompt(
             "token": _new_card_token(),
         }
     else:
-        start_wizard(instruction, target, unreadable=unreadable, truncated=truncated)
+        start_wizard(
+            instruction,
+            target,
+            unreadable=unreadable,
+            truncated=truncated,
+            explicit=explicit_target,
+        )
     st.rerun()
 
 
