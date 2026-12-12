@@ -6,7 +6,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
-from ..utils import extract_json, json_dumps
+from ..utils import extract_json_lenient, json_dumps
 from .base import AgentContext, BaseAgent
 
 
@@ -31,19 +31,41 @@ class DebuggingAgent(BaseAgent):
                 response = context.providers.complete(
                     "coding",
                     [
-                        {"role": "system", "content": "You are a debugging engineer. Diagnose the root cause and return ONLY JSON: {\"diagnosis\": \"...\", \"patches\": [{\"path\": \"relative/path\", \"content\": \"complete corrected file\"}]}. Preserve working functionality. Include or update a regression test when possible. Never include secrets."},
+                        {
+                            "role": "system",
+                            "content": (
+                                "You are a debugging engineer. Diagnose the root cause and return ONLY JSON: "
+                                '{"diagnosis": "...", "patches": [{"path": "relative/path", "content": "complete corrected file"}]}. '
+                                "Patch at most 4 files, most important first, and keep every file complete. "
+                                "Preserve working functionality. Include or update a regression test when possible. "
+                                "Escape newlines inside JSON strings. Never include secrets."
+                            ),
+                        },
                         {"role": "user", "content": f"Bugs:\n{json_dumps(bugs)}\n\nCandidate files:\n{json_dumps(self._read_files(context.workdir, candidate_files))}\n\nSpecification:\n{json_dumps(context.specification)}"},
                     ],
                     project_id=context.project_id,
                     task_id=context.task_id,
-                    max_tokens=12000,
+                    max_tokens=16000,
                     temperature=0.1,
                 )
-                payload = extract_json(response.text)
+                # Keluaran model sering memuat newline mentah atau terpotong di
+                # tengah berkas; parse ketat membuat seluruh patch hilang dan
+                # build berakhir needs_attention.
+                payload, truncated = extract_json_lenient(response.text)
                 if not isinstance(payload, dict):
                     raise TypeError("Debug output must be an object")
                 diagnosis = str(payload.get("diagnosis") or "")[:4000]
-                for patch in payload.get("patches", []):
+                raw_patches = payload.get("patches")
+                if not isinstance(raw_patches, list):
+                    raw_patches = []
+                if truncated and raw_patches:
+                    raw_patches = raw_patches[:-1]
+                    context.event(
+                        "debug_output_truncated",
+                        "Keluaran patch model terpotong; patch terakhir diabaikan agar berkas tidak tertulis separuh.",
+                        level="warning",
+                    )
+                for patch in raw_patches:
                     if isinstance(patch, dict) and isinstance(patch.get("path"), str) and isinstance(patch.get("content"), str):
                         path = self._safe_path(context.workdir, patch["path"])
                         if path.stat().st_size > 500000 if path.exists() else False:

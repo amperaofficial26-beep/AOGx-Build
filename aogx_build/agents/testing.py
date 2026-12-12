@@ -8,7 +8,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
-from ..utils import IGNORED_DIRS, extract_json, json_dumps, new_id, now_iso, truncate
+from ..utils import IGNORED_DIRS, extract_json, extract_json_lenient, json_dumps, new_id, now_iso, truncate
 from .base import AgentContext, BaseAgent
 
 SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".json"}
@@ -360,7 +360,7 @@ class TestingEngineerAgent(BaseAgent):
                 temperature=0.1,
                 exclude_providers={writer_provider} if writer_provider else None,
             )
-            payload = extract_json(response.text)
+            payload, _ = extract_json_lenient(response.text)
             raw_findings = (
                 payload.get("findings", []) if isinstance(payload, dict) else []
             )

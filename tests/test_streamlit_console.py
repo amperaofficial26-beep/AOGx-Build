@@ -551,3 +551,33 @@ def test_run_guide_text_covers_cara_jalankan_and_langkah_berikutnya():
     assert "streamlit run app.py" in run_guide_text("streamlit-github")
     assert "npm run dev" in run_guide_text("react")
     assert "index.html" in run_guide_text("unknown-target")  # fallback
+
+
+def test_status_notifications_are_compact_chips_not_big_boxes():
+    """Notifikasi merah/kuning harus chip kecil, bukan kotak selebar halaman."""
+    from aogx_build.chat_ui import alert_html
+
+    long_error = (
+        "Tidak ada patch otomatis yang aman untuk 14 temuan terbuka; "
+        "perbaikan manual diperlukan dan detailnya tersimpan di daftar bug."
+    )
+    error = alert_html(long_error, kind="error")
+    assert 'class="aogi-alert aogi-alert--error"' in error
+    assert "role=\"status\"" in error
+    assert 'title="' in error  # teks lengkap tetap tersedia
+    # Teks tampilan dipotong supaya chip tetap satu baris.
+    assert len(error) < len(long_error) + 400
+    assert "…" in error
+
+    warning = alert_html("Run berakhir: Needs Attention", kind="warning", label="Status")
+    assert 'aogi-alert--warning' in warning
+    assert ">Status<" in warning
+
+    # HTML dari luar aplikasi tidak boleh lolos mentah.
+    injected = alert_html('<script>alert(1)</script>', kind="error")
+    assert "<script>" not in injected
+
+    css = (ROOT / "aogx_build" / "chat_ui.css").read_text()
+    assert ".aogi-alert{" in css and ".aogi-alert--error" in css and ".aogi-alert--warning" in css
+    # Chip pakai ukuran font kecil dan inline-flex (bukan blok penuh).
+    assert "inline-flex" in css.split(".aogi-alert{")[1].split("}")[0]

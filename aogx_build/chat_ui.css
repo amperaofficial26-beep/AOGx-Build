@@ -137,3 +137,15 @@
 /* Toast umpan balik tombol action bar (salin, dengarkan, suka, generate ulang). */
 .aogi-toast{position:fixed;left:50%;top:74px;transform:translate(-50%,-8px);z-index:999997;padding:8px 14px;border-radius:11px;border:1px solid rgba(167,139,250,.34);background:rgba(23,22,32,.96);color:#eae7f7;font:600 12.5px/1.25 "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease}
 .aogi-toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* Notifikasi status ringkas: chip kecil, bukan kotak merah/kuning besar. */
+.aogi-alert{display:inline-flex;align-items:center;gap:7px;max-width:min(100%,560px);margin:6px 0 2px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.22);background:rgba(148,163,184,.08);color:#c9cdd6;font:500 11.5px/1.35 "Plus Jakarta Sans",system-ui,sans-serif}
+.aogi-alert-dot{width:6px;height:6px;border-radius:50%;background:#94a3b8;flex:0 0 auto}
+.aogi-alert-label{font-weight:700;letter-spacing:.01em;flex:0 0 auto}
+.aogi-alert-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aogi-alert--warning{border-color:rgba(234,179,8,.26);background:rgba(234,179,8,.08);color:#d8c99a}
+.aogi-alert--warning .aogi-alert-dot{background:#eab308}
+.aogi-alert--warning .aogi-alert-label{color:#eac860}
+.aogi-alert--error{border-color:rgba(239,68,68,.26);background:rgba(239,68,68,.08);color:#d8a7a7}
+.aogi-alert--error .aogi-alert-dot{background:#ef4444}
+.aogi-alert--error .aogi-alert-label{color:#f08a8a}
