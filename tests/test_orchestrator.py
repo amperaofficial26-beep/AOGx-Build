@@ -32,3 +32,21 @@ def test_failed_verification_retries_with_next_attempt(client, monkeypatch):
     second = dict(db.fetch_one("SELECT status, attempts FROM tasks WHERE id = ?", (task_id,)))
     assert second == {"status": "succeeded", "attempts": 2}
     assert agent.attempts == [1, 2]
+
+
+def test_project_manager_derives_app_name_from_idea():
+    """Spesifikasi harus memakai nama aplikasi, bukan perintah mentah."""
+    from aogx_build.agents.project_manager import ProjectManagerAgent
+
+    infer = ProjectManagerAgent._infer_name
+    assert infer("buatkan saya aplikasi chatbot", "streamlit") == "Chatbot"
+    assert infer("/react buatkan aplikasi kasir", "react") == "Kasir"
+    assert infer("buatkan dashboard keuangan dengan SQLite", "static-web") == "Dashboard Keuangan SQLite"
+    # Pertanyaan kemampuan tidak punya objek: jangan pakai sisa kalimat ("Nggak").
+    assert infer("bisa buat aplikasi nggak", "streamlit") == "Aplikasi Streamlit"
+
+
+def test_created_project_without_name_uses_app_name(client):
+    response = client.post("/api/projects", json={"instruction": "buatkan saya aplikasi chatbot"})
+    assert response.status_code == 201
+    assert response.json()["name"] == "Chatbot"

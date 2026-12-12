@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
 from ..targets import get_target
-from ..utils import extract_json, json_dumps, slugify
+from ..utils import derive_project_name, extract_json, json_dumps, slugify
 from .base import AgentContext, BaseAgent
 
 
@@ -125,7 +124,9 @@ class ProjectManagerAgent(BaseAgent):
 
     @staticmethod
     def _infer_name(instruction: str, target_name: str) -> str:
-        cleaned = re.sub(r"(?i)^(tolong|buatkan|buat|create|build|make)\s+", "", instruction.strip())
-        cleaned = re.split(r"(?i)\s+(?:yang|dengan|menggunakan|using|with)\s+", cleaned)[0]
-        words = cleaned.split()[:6]
-        return " ".join(words)[:80] if words else target_name
+        # Satu sumber kebenaran untuk penamaan: jangan menyalin perintah mentah
+        # ("buatkan aplikasi chatbot") sebagai nama aplikasi.
+        name = derive_project_name(instruction)
+        if name == "Aplikasi Saya" and target_name:
+            return f"Aplikasi {target_name.capitalize()}"
+        return name
