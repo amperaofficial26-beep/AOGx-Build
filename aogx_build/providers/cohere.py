@@ -14,6 +14,7 @@ class CohereProvider(BaseProvider):
     docs_url = "https://docs.cohere.com/reference/chat"
     base_url = "https://api.cohere.com"
     capabilities = ("general", "reasoning", "coding", "rerank")
+    max_output_tokens = 4000
 
     def _headers(self, api_key: str) -> dict[str, str]:
         return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "X-Client-Name": "AOGI.Build"}
@@ -77,7 +78,7 @@ class CohereProvider(BaseProvider):
         if response.status_code >= 400:
             raise ProviderError(
                 self.id,
-                f"Chat failed ({response.status_code}): {response.text[:800]}",
+                f"{self.name} chat gagal ({response.status_code}) di {self.base_url}: {response.text[:600]}",
                 response.status_code,
                 response.status_code in {408, 409, 429} or response.status_code >= 500,
             )

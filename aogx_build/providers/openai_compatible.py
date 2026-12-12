@@ -13,6 +13,8 @@ class OpenAICompatibleProvider(BaseProvider):
 
     base_url = ""
     token_parameter = "max_completion_tokens"
+    # Batas output aman; sebagian model menolak permintaan di atas limitnya.
+    max_output_tokens = 8000
     extra_headers: ClassVar[dict[str, str]] = {}
 
     def _headers(self, api_key: str) -> dict[str, str]:
@@ -88,7 +90,7 @@ class OpenAICompatibleProvider(BaseProvider):
         if response.status_code >= 400:
             raise ProviderError(
                 self.id,
-                f"Chat completion failed ({response.status_code}): {response.text[:800]}",
+                f"{self.name} chat gagal ({response.status_code}): {response.text[:600]}",
                 response.status_code,
                 response.status_code in {408, 409, 425, 429} or response.status_code >= 500,
             )

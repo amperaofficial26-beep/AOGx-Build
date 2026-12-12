@@ -79,6 +79,14 @@ Begitu key terbaca, aplikasi otomatis membuat route untuk seluruh kemampuan buil
 
 Provider tanpa model default (`xkiro`, `nvidia`) perlu menyebut modelnya sendiri, misalnya `XKIRO_API_KEY` + `XKIRO_MODEL`. Model default tiap provider bisa dipaksa lewat `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`, atau `COHERE_MODEL`. Kalau nama model default ternyata sudah dipensiunkan provider, aplikasi mengambil model pengganti dari katalog provider secara otomatis.
 
+Kalau salah satu provider menolak permintaan aplikasi (misalnya gateway yang memaksa `json_object` pada model yang tidak mendukung), keluarkan provider itu dari routing otomatis tanpa menghapus key-nya:
+
+```toml
+ROUTE_EXCLUDE = "xkiro"
+```
+
+Batas output tiap provider juga dijaga otomatis (Groq 7.000 token, Cohere 4.000, Gemini 8.192, OpenRouter 16.000, xKiro/NVIDIA 8.000) dan permintaan akan diulang dengan jumlah token lebih kecil bila provider menolak karena batas output.
+
 Routing manual tetap didukung dan menang atas routing otomatis:
 
 ```toml
