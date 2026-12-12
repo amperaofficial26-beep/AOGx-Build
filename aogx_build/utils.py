@@ -157,6 +157,89 @@ def extract_json(text: str) -> Any:
     raise ValueError("Unterminated JSON in model output")
 
 
+def _strip_fences(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    return text
+
+
+def _escape_raw_control_chars(text: str) -> str:
+    """Model kadang menulis newline mentah di dalam string JSON (JSON invalid)."""
+    mapping = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+    output: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            elif char in mapping:
+                output.append(mapping[char])
+                continue
+        elif char == '"':
+            in_string = True
+        output.append(char)
+    return "".join(output)
+
+
+def _close_open_json(text: str) -> str:
+    """Tutup string/kurung yang terpotong karena batas token model."""
+    stack: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "{[":
+            stack.append("}" if char == "{" else "]")
+        elif char in "}]":
+            if stack and stack[-1] == char:
+                stack.pop()
+    suffix = '"' if in_string else ""
+    suffix += "".join(reversed(stack))
+    return text + suffix
+
+
+def extract_json_lenient(text: str) -> tuple[Any, bool]:
+    """Parse JSON dari model dengan toleransi newline mentah dan output terpotong.
+
+    Mengembalikan ``(payload, truncated)``; ``truncated`` menandakan hasil
+    dipaksa ditutup, jadi elemen terakhir bisa saja tidak lengkap.
+    """
+    try:
+        return extract_json(text), False
+    except ValueError:
+        pass
+    stripped = _strip_fences(text)
+    starts = [index for index in (stripped.find("{"), stripped.find("[")) if index >= 0]
+    if not starts:
+        raise ValueError("Model output did not contain JSON")
+    candidate = stripped[min(starts) :]
+    escaped = _escape_raw_control_chars(candidate)
+    attempts = ((escaped, False), (_close_open_json(escaped), True))
+    for variant, truncated in attempts:
+        for attempt in (variant, re.sub(r",\s*([}\]])", r"\1", variant)):
+            try:
+                return json.loads(attempt), truncated
+            except ValueError:
+                continue
+    raise ValueError("Model output JSON could not be repaired")
+
+
 def truncate(text: str, limit: int = 4000) -> str:
     if len(text) <= limit:
         return text

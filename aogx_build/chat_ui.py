@@ -45,6 +45,24 @@ def write_panel_html(path: str, lines: list[str]) -> tuple[str, float] | None:
     return html, duration
 
 
+def alert_html(text: str, *, kind: str = "warning", label: str | None = None) -> str:
+    """Notifikasi ringkas (chip) untuk status run — bukan kotak besar.
+
+    Kotak `st.error`/`st.warning` selebar halaman terlihat seperti kegagalan
+    besar; chip kecil lebih jujur dan tidak menutupi log.
+    """
+    kind = "error" if kind == "error" else "warning"
+    body = " ".join(str(text or "").split())
+    short = body if len(body) <= 120 else body[:117].rstrip() + "…"
+    prefix = label or ("Gagal" if kind == "error" else "Catatan")
+    return (
+        f'<div class="aogi-alert aogi-alert--{kind}" role="status" title="{escape(body)}">'
+        f'<span class="aogi-alert-dot" aria-hidden="true"></span>'
+        f'<span class="aogi-alert-label">{escape(prefix)}</span>'
+        f'<span class="aogi-alert-text">{escape(short)}</span></div>'
+    )
+
+
 # ---------------------------------------------------------------------------
 # Kartu interaksi build (A. Output, B. Stack, E. Fitur, F. Backend, lanjutan)
 # ---------------------------------------------------------------------------

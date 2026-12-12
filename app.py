@@ -33,6 +33,7 @@ from aogx_build.chat_ui import (
     extract_features,
     recommend_stack,
     resolve_target,
+    alert_html,
     run_guide_text,
     stack_label_reason,
     write_panel_html,
@@ -385,7 +386,7 @@ def render_live_status(project_id: str) -> None:
         tasks = project_tasks(project_id)
     except Exception as exc:  # noqa: BLE001 - keep the chat usable if a project disappears
         with st.chat_message("assistant"):
-            st.error(f"Tidak dapat membaca status proyek: {exc}")
+            st.markdown(alert_html(f"Tidak dapat membaca status proyek: {exc}", kind="error"), unsafe_allow_html=True)
         return
 
     completed = sum(task.get("status") == "succeeded" for task in tasks)
@@ -470,12 +471,19 @@ def render_live_status(project_id: str) -> None:
         if project["status"] in RUNNING_STATUSES and (notices := environment_notices()):
             st.caption(" ".join(notices))
         if project.get("error"):
-            st.error(project["error"])
+            st.markdown(alert_html(str(project["error"]), kind="error"), unsafe_allow_html=True)
         if project["status"] not in RUNNING_STATUSES and not pending:
             if project["status"] == "ready_for_release":
                 render_download_panel(project_id)
             else:
-                st.warning(f"Run berakhir dengan status: {status_label(project['status'])}.")
+                st.markdown(
+                    alert_html(
+                        f"Run berakhir: {status_label(project['status'])}",
+                        kind="warning",
+                        label="Status",
+                    ),
+                    unsafe_allow_html=True,
+                )
 
 
 CHAT_DOCK_KEY = "aogi_chat_dock"

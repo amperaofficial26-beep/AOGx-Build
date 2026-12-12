@@ -7,7 +7,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
-from ..utils import extract_json, json_dumps, new_id, now_iso
+from ..utils import extract_json_lenient, json_dumps, new_id, now_iso
 from .base import AgentContext, BaseAgent
 
 
@@ -32,7 +32,7 @@ class CodeReviewerAgent(BaseAgent):
                     temperature=0.1,
                     exclude_providers={writer_provider} if writer_provider else None,
                 )
-                payload = extract_json(response.text)
+                payload, _ = extract_json_lenient(response.text)
                 ai_findings = payload.get("findings", []) if isinstance(payload, dict) else []
                 if not isinstance(ai_findings, list):
                     raise TypeError("findings must be a list")
