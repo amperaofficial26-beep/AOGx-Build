@@ -134,7 +134,7 @@ AOGI tidak menjalankan, membangun, atau menyalakan aplikasi hasil build — tida
 5. Integration menggabungkan file dari worktree.
 6. Code Reviewer memeriksa statis dan, bila tersedia, menggunakan model berbeda dari penulis.
 7. Code Analyst menganalisis kode tanpa menjalankan aplikasi: pemeriksaan statis deterministik plus analisis mendalam oleh model AI yang memprediksi error dan bug.
-8. Debugging menerapkan patch terarah bila ada temuan blocking.
+8. Debugging menerapkan patch terarah bila ada temuan blocking. Temuan yang menunjuk berkas non-kode (dokumen seperti `docs/research.md`) ditandai `false_positive` dan diabaikan, bukan dipaksa dipatch.
 9. Analisis ulang dan review diulang sesuai iteration budget sampai quality gate terpenuhi.
 10. Release Manager mengevaluasi quality gate dan membuat README, deployment guide, analysis report, bug report, serta release report.
 

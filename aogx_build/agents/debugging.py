@@ -6,7 +6,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
-from ..utils import extract_json_lenient, json_dumps
+from ..utils import extract_json_lenient, is_code_path, json_dumps, now_iso
 from .base import AgentContext, BaseAgent
 
 
@@ -25,7 +25,40 @@ class DebuggingAgent(BaseAgent):
         # Fokus ke temuan blocking (critical/high) supaya permintaan model kecil,
         # jawabannya tidak terpotong, dan patch benar-benar dihasilkan.
         blocking = [bug for bug in bugs if bug.get("severity") in {"critical", "high"}]
-        focus = blocking or bugs
+        # Temuan yang lokasinya jelas bukan berkas kode (docs/, *.md, dsb.) tidak
+        # mungkin diperbaiki lewat patch: tandai false positive, jangan dipatch.
+        false_positives = [bug for bug in bugs if bug.get("file_path") and not is_code_path(str(bug["file_path"]))]
+        false_positive_ids = {bug["id"] for bug in false_positives}
+        actionable = [bug for bug in bugs if bug["id"] not in false_positive_ids]
+        for bug in false_positives:
+            db.update(
+                "bugs",
+                {
+                    "status": "false_positive",
+                    "resolved_at": now_iso(),
+                    "solution": (
+                        f"Diabaikan sebagai false positive: {bug.get('file_path')} bukan berkas kode aplikasi "
+                        "(dokumen/aset tidak dieksekusi), jadi tidak ada yang perlu diperbaiki."
+                    ),
+                },
+                {"id": bug["id"]},
+            )
+        if false_positives:
+            context.event(
+                "debugging_false_positives",
+                f"{len(false_positives)} temuan diabaikan sebagai false positive karena berada di berkas non-kode.",
+                level="info",
+                data={"bugs": [bug["id"] for bug in false_positives]},
+            )
+        blocking = [bug for bug in blocking if bug["id"] not in false_positive_ids]
+        focus = blocking or [bug for bug in actionable if bug.get("severity") not in {"info"}]
+        if not focus:
+            diagnosis = (
+                "Tidak ada temuan blocking yang nyata untuk diperbaiki: seluruh temuan terbuka "
+                "berada di berkas non-kode atau bersifat saran non-blocking. Tidak ada patch yang diperlukan."
+            )
+            context.event("debugging_no_blocking", diagnosis, level="info", data={"bugs": [bug["id"] for bug in bugs]})
+            return {"status": "no_blocking", "patches": [], "diagnosis": diagnosis, "bugs": []}
         context.event(
             "debugging_started",
             f"Debugging Agent menganalisis {len(focus)} masalah terbuka "
@@ -102,13 +135,13 @@ class DebuggingAgent(BaseAgent):
             path.write_text(content, encoding="utf-8")
         diagnosis = diagnosis or f"{len(patches)} berkas diperbaiki dengan patch deterministik yang aman."
         context.event("debugging_patched", f"{len(patches)} file diperbaiki. Menunggu regression test.", data={"files": sorted(patches), "diagnosis": diagnosis})
-        return {"status": "repaired", "patches": sorted(patches), "diagnosis": diagnosis, "bugs": [bug["id"] for bug in bugs]}
+        return {"status": "repaired", "patches": sorted(patches), "diagnosis": diagnosis, "bugs": [bug["id"] for bug in actionable]}
 
     @staticmethod
     def _candidate_files(context: AgentContext, bugs: list[dict[str, Any]]) -> list[str]:
         files: list[str] = []
         for bug in bugs:
-            if bug.get("file_path"):
+            if bug.get("file_path") and is_code_path(str(bug["file_path"])):
                 files.append(bug["file_path"])
             files.extend(re.findall(r"File \"([^\"]+\.(?:py|js|jsx|ts|tsx|html|css))\"", bug.get("description") or ""))
             files.extend(re.findall(r"([A-Za-z0-9_./-]+\.(?:py|js|jsx|ts|tsx)):\d+", bug.get("description") or ""))

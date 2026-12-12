@@ -10,6 +10,26 @@ from typing import Any
 
 IGNORED_DIRS = {".git", "node_modules", ".venv", "venv", ".aogi_deps", "__pycache__", ".next", "dist", "data", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 
+# Hanya berkas kode aplikasi yang dipindai pemeriksa keamanan/analisis statis.
+# Dokumen (docs/, semua *.md), aset data, dan konfigurasi tidak berisi kode yang
+# bisa dieksekusi, jadi kata "eval()" di dalamnya bukan temuan.
+CODE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".html"}
+NON_CODE_DIRS = {"docs", "doc", "documentation"}
+
+
+def is_code_path(path: str | None) -> bool:
+    """True hanya untuk jalur berkas kode aplikasi (bukan dokumen/aset)."""
+    if not path:
+        return False
+    cleaned = str(path).replace("\\", "/").strip()
+    if not cleaned:
+        return False
+    candidate = Path(cleaned)
+    if candidate.suffix.lower() not in CODE_SUFFIXES:
+        return False
+    parts = [part.lower() for part in candidate.parts[:-1]]
+    return not any(part in NON_CODE_DIRS or part in IGNORED_DIRS for part in parts)
+
 
 def copy_workspace(source: Path, destination: Path) -> None:
     if destination.exists():

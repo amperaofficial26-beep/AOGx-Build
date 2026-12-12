@@ -5,7 +5,7 @@ import subprocess
 from typing import Any
 
 from ..db import db
-from ..utils import json_dumps, now_iso
+from ..utils import is_code_path, json_dumps, now_iso
 from .base import AgentContext, BaseAgent
 
 
@@ -17,7 +17,22 @@ class ReleaseManagerAgent(BaseAgent):
         bugs = [dict(row) for row in db.fetch_all("SELECT * FROM bugs WHERE project_id = ? ORDER BY created_at DESC", (context.project_id,))]
         required_docs = ["README.md", "DEPLOYMENT.md", ".env.example"]
         docs = {path: (context.workdir / path).is_file() for path in required_docs}
-        blocking = [bug for bug in bugs if bug["status"] == "open" and bug["severity"] in {"critical", "high"}]
+        # Hanya temuan blocking yang nyata dan masih terbuka yang menggagalkan rilis.
+        # Temuan di berkas non-kode (dokumen) atau yang sudah ditandai false_positive
+        # tidak dihitung; temuan non-blocking hanya jadi catatan saran perbaikan.
+        blocking = [
+            bug
+            for bug in bugs
+            if bug["status"] == "open"
+            and bug["severity"] in {"critical", "high"}
+            and (not bug.get("file_path") or is_code_path(str(bug["file_path"])))
+        ]
+        suggestions = [
+            bug
+            for bug in bugs
+            if bug["status"] == "open"
+            and bug["severity"] in {"medium", "low", "info"}
+        ]
         failed_tests = [test for test in tests if test["status"] == "failed"]
         categories = {json.loads(test["command"]).get("category", "unknown") for test in tests if test["status"] in {"passed", "failed"}}
         required_categories = {"analysis-static", "ui-static"}
@@ -60,6 +75,11 @@ class ReleaseManagerAgent(BaseAgent):
                 *(
                     ["Analisis AI mendalam tidak tersedia pada run ini (provider gagal atau tidak merespons); bukti hanya dari pemeriksaan statis."]
                     if ai_unavailable
+                    else []
+                ),
+                *(
+                    [f"{len(suggestions)} temuan non-blocking tercatat sebagai saran perbaikan dan tidak menggagalkan rilis."]
+                    if suggestions
                     else []
                 ),
                 "Sistem tidak pernah menjalankan aplikasi hasil build; verifikasi runtime manual oleh pengguna tetap diperlukan.",
