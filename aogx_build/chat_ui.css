@@ -133,3 +133,7 @@
 @keyframes aogi-dust-fall{0%{transform:translate(0,0) rotate(0deg) scale(1);opacity:1}30%{opacity:.92}70%{opacity:.55}100%{transform:translate(var(--dx,0px),var(--fall,150px)) rotate(var(--rot,0deg)) scale(.22);opacity:0;filter:blur(1.5px)}}
 
 @media(prefers-reduced-motion:reduce){.aogi-reveal-unit{animation:none!important}.aogi-write{animation:none!important}.aogi-write-line{opacity:1;animation:none!important}.aogi-card-dock,.aogi-card-dock .aogi-card>*,.aogi-card-dock .aogi-card-grid>*,.aogi-card-dock .aogi-card-list>*,.aogi-card-dock .aogi-card-chips>*{animation:none!important}.aogi-dust-layer{display:none!important}}
+
+/* Toast umpan balik tombol action bar (salin, dengarkan, suka, generate ulang). */
+.aogi-toast{position:fixed;left:50%;top:74px;transform:translate(-50%,-8px);z-index:999997;padding:8px 14px;border-radius:11px;border:1px solid rgba(167,139,250,.34);background:rgba(23,22,32,.96);color:#eae7f7;font:600 12.5px/1.25 "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+.aogi-toast.show{opacity:1;transform:translate(-50%,0)}

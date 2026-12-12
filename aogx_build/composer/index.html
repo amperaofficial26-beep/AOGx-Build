@@ -43,8 +43,8 @@ input[type=file]{display:none}
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
-    if(window.__aogiChatUi === 'v5') return;
-    window.__aogiChatUi = 'v5';
+    if(window.__aogiChatUi === 'v6') return;
+    window.__aogiChatUi = 'v6';
     var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
     var DOCK_GAP = 10;    // jarak tepi bawah kartu ke tepi atas kotak input
     var ENTER_MS = 1100;  // umur class animasi masuk
@@ -52,11 +52,31 @@ input[type=file]{display:none}
     var reduced = false;
     try{ reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(err){}
 
+    // Isi pesan ada di elemen markdown BERIKUTNYA, dan di DOM asli Streamlit
+    // penanda .aogi-msg dibungkus sendiri: stElementContainer > stMarkdown >
+    // stMarkdownContainer > .aogi-msg. Dulu kode mengambil nextElementSibling
+    // dari stMarkdown penanda — di DOM asli itu null, jadi tombol action bar
+    // (salin, dengarkan, generate ulang) tidak pernah dapat teks pesan dan
+    // tampak seperti pajangan.
+    function bodyAfter(marker){
+      var md = marker.closest('[data-testid="stMarkdown"]');
+      var node = md ? (md.parentElement || md) : marker.parentElement;
+      for(var guard = 0; node && guard < 12; guard++){
+        node = node.nextElementSibling;
+        if(!node) break;
+        if(node.classList && node.classList.contains('aogi-msg')) break;
+        if(node.querySelector && node.querySelector('.aogi-msg')) break;
+        if(node.querySelector && node.querySelector('.aogi-actions')) continue;
+        var body = (node.matches && node.matches('[data-testid="stMarkdown"]')) ? node
+                 : (node.querySelector ? node.querySelector('[data-testid="stMarkdown"]') : null);
+        if(body) return body;
+      }
+      return null;
+    }
     function revealMarker(m){
       if(!m.classList.contains('aogi-reveal')) return;
-      var wrap = m.closest('[data-testid="stMarkdown"]');
-      var el = wrap && wrap.nextElementSibling;
-      if(!el || !el.matches('[data-testid="stMarkdown"]')) return;
+      var el = bodyAfter(m);
+      if(!el){ m.classList.remove('aogi-reveal'); return; }
       var i = 0;
       el.querySelectorAll(SEL).forEach(function(u){
         if(u.querySelector(SEL)) return;
@@ -65,6 +85,24 @@ input[type=file]{display:none}
         i += 1;
       });
       m.classList.remove('aogi-reveal');
+    }
+    /* Toast kecil: umpan balik nyata untuk tombol action bar. */
+    var toastTimer = null;
+    function toast(text){
+      try{
+        if(!text) return;
+        var el = document.getElementById('aogi-toast');
+        if(!el){
+          el = document.createElement('div');
+          el.id = 'aogi-toast';
+          el.className = 'aogi-toast';
+          document.body.appendChild(el);
+        }
+        el.textContent = text;
+        el.classList.add('show');
+        if(toastTimer) window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function(){ el.classList.remove('show'); }, 1700);
+      }catch(err){}
     }
     function stamp(){
       document.querySelectorAll('.aogi-actions .aogi-ts').forEach(function(s){
@@ -85,12 +123,12 @@ input[type=file]{display:none}
       });
       return found;
     }
+    function markerText(marker){
+      var el = marker ? bodyAfter(marker) : null;
+      return el ? (el.textContent || '').trim() : '';
+    }
     function messageText(bar){
-      var m = precedingMarker(bar);
-      if(!m) return '';
-      var wrap = m.closest('[data-testid="stMarkdown"]');
-      var el = wrap && wrap.nextElementSibling;
-      return (el && el.matches('[data-testid="stMarkdown"]')) ? el.textContent : '';
+      return markerText(precedingMarker(bar));
     }
     function copyText(t){
       if(navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
@@ -314,21 +352,30 @@ input[type=file]{display:none}
       var bar = b.closest('.aogi-actions');
       if(act2 === 'copy'){
         var text = messageText(bar);
-        if(!text) return;
+        if(!text){ toast('Tidak ada teks untuk disalin'); return; }
         copyText(text).then(function(){
           b.classList.add('done');
-          setTimeout(function(){ b.classList.remove('done'); }, 900);
+          toast('Jawaban disalin');
+          setTimeout(function(){ b.classList.remove('done'); }, 1200);
+        }).catch(function(){
+          toast('Gagal menyalin — izin clipboard ditolak');
         });
         return;
       }
       if(act2 === 'speak'){
-        if(!window.speechSynthesis) return;
+        if(!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined'){
+          toast('Browser ini tidak mendukung pembacaan suara');
+          return;
+        }
         if(window.speechSynthesis.speaking){
           window.speechSynthesis.cancel();
           b.classList.remove('active');
+          toast('Pembacaan dihentikan');
           return;
         }
-        var u = new SpeechSynthesisUtterance(messageText(bar));
+        var spoken = messageText(bar);
+        if(!spoken){ toast('Tidak ada teks untuk dibacakan'); return; }
+        var u = new SpeechSynthesisUtterance(spoken);
         u.lang = 'id-ID';
         u.onend = u.onerror = function(){ b.classList.remove('active'); };
         b.classList.add('active');
@@ -340,17 +387,18 @@ input[type=file]{display:none}
         var on = !b.classList.contains('active');
         b.classList.toggle('active', on);
         if(other) other.classList.remove('active');
+        toast(on ? (act2 === 'up' ? 'Ditandai membantu' : 'Masukan dicatat') : 'Umpan balik dibatalkan');
         return;
       }
       if(act2 === 'regen'){
         var users = [];
         document.querySelectorAll('.aogi-msg[data-role="user"]').forEach(function(m){ users.push(m); });
         var last = users[users.length - 1];
-        if(!last) return;
-        var wrap = last.closest('[data-testid="stMarkdown"]');
-        var el = wrap && wrap.nextElementSibling;
-        var msg = (el && el.matches('[data-testid="stMarkdown"]')) ? el.textContent.trim() : '';
-        if(msg && window.__aogiComposer && window.__aogiComposer.send) window.__aogiComposer.send(msg, 'chat', true);
+        var ask = markerText(last);
+        if(!ask){ toast('Tidak bisa mengulang: belum ada pertanyaan'); return; }
+        if(!(window.__aogiComposer && window.__aogiComposer.send)){ toast('Komposer belum siap, coba lagi'); return; }
+        toast('Membuat ulang jawaban…');
+        window.__aogiComposer.send(ask, 'chat', true);
         return;
       }
     }, false);
@@ -403,5 +451,5 @@ post('streamlit:componentReady',{apiVersion:1});resize();
 window.addEventListener('resize',reportBox);
 setInterval(reportBox,600);
 try{if(window.ResizeObserver){const ro=new ResizeObserver(reportBox);ro.observe(document.querySelector('.wrap'));ro.observe(document.querySelector('.box'))}}catch(err){}
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v5'){window.parent.__aogiKitInjected='v5';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v6'){window.parent.__aogiKitInjected='v6';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>

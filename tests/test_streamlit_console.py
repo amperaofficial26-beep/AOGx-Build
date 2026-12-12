@@ -171,20 +171,39 @@ def test_chat_message_shows_before_provider_reply(monkeypatch):
     provider) layar tidak berubah sama sekali — pesan pengguna maupun AI belum
     tampil. Sekarang pesan pengguna masuk riwayat + ``st.rerun()`` lebih dulu,
     lalu provider dipanggil di run berikutnya (``process_chat_pending``) dengan
-    loader di dock atas kolom input dan di dalam alur chat.
+    loader di dock atas kolom input.
+
+    Bonus regresi: komposer harus sudah dirender sebelum provider dipanggil —
+    kalau tidak, elemen transien mengambil alih posisi komposer dan kolom input
+    ikut berubah jadi "Thinking…" selama menunggu.
     """
     import streamlit as st
+    import streamlit.components.v1 as components
 
     from aogx_build.chat import provider_manager
     from aogx_build.providers.base import ChatResponse
 
     runs: list[list[str]] = []
     seen: dict[str, object] = {}
+    composer_renders: list[int] = []
     original_markdown = st.markdown
     original_config = st.set_page_config
+    original_declare = components.declare_component
+
+    def declare_spy(name: str, path: str | None = None, **kwargs: object) -> object:
+        # app.py memanggil declare_component tiap script run; bungkus hasilnya
+        # supaya kita tahu komposer sudah dirender pada run yang sedang jalan.
+        func = original_declare(name, path=path, **kwargs)
+
+        def wrapper(*args: object, **kwargs2: object) -> object:
+            composer_renders.append(1)
+            return func(*args, **kwargs2)
+
+        return wrapper
 
     def config_spy(*args: object, **kwargs: object) -> object:
         runs.append([])
+        composer_renders.clear()
         return original_config(*args, **kwargs)
 
     def markdown_spy(body: object, *args: object, **kwargs: object) -> object:
@@ -197,10 +216,15 @@ def test_chat_message_shows_before_provider_reply(monkeypatch):
         seen["last_message_indexed"] = "id" in st.session_state["aogi_messages"][-1]
         seen["user_marker_rendered"] = any('data-role="user"' in body for body in current)
         seen["pending_dock_rendered"] = any("aogi-card-dock--think" in body for body in current)
+        # Kolom input harus SUDAH dirender sebelum provider dipanggil. Dulu
+        # gelembung chat transien diambil alih di posisi komposer sehingga
+        # kolom input ikut berubah menjadi "Thinking…" selama menunggu.
+        seen["composer_rendered"] = bool(composer_renders)
         return ChatResponse(text="jawaban uji", provider="uji", model="uji")
 
     monkeypatch.setattr(st, "set_page_config", config_spy)
     monkeypatch.setattr(st, "markdown", markdown_spy)
+    monkeypatch.setattr(components, "declare_component", declare_spy)
     monkeypatch.setattr(provider_manager, "complete", complete_spy)
 
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
@@ -215,6 +239,7 @@ def test_chat_message_shows_before_provider_reply(monkeypatch):
     assert seen["last_message_indexed"] is True
     assert seen["user_marker_rendered"] is True
     assert seen["pending_dock_rendered"] is True
+    assert seen["composer_rendered"] is True
     assert [m["role"] for m in app.session_state["aogi_messages"]] == [
         "user",
         "assistant",
@@ -282,8 +307,8 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "parent.__aogiKitInjected" in composer
     assert "if(window.__aogiKitInjected" not in composer  # composer tidak membaca guard kit
     # Guard kit harus versi-bernilai (menyembuhkan halaman yang masih stale).
-    assert "if(window.__aogiChatUi === 'v5') return;" in composer
-    assert "window.__aogiChatUi = 'v5';" in composer
+    assert "if(window.__aogiChatUi === 'v6') return;" in composer
+    assert "window.__aogiChatUi = 'v6';" in composer
     # Kontrak pembacaan kit terhadap markup kartu (lihat tests/js/kit_harness.js).
     assert "aogiCardSend" in composer
     assert ".aogi-card-opt, .aogi-card-li, .aogi-card-chip" in composer
@@ -297,7 +322,14 @@ def test_composer_kit_injection_cannot_deadlock_on_kit_flag():
     assert "--fall" in composer
     # Komposer melaporkan posisi kotak input (bukan kontainer komponen) ke kit.
     assert "__aogiComposerBox" in composer
-    assert "stElementContainer" not in composer
+    # Skrip komposer di dalam iframe tidak boleh menyentuh DOM Streamlit induk;
+    # hanya kit yang boleh membaca struktur halaman (stMarkdown/stElementContainer).
+    composer_main = composer.rsplit("<script>", 1)[-1]
+    assert "stElementContainer" not in composer_main
+    # Action bar: teks pesan dicari dari struktur DOM Streamlit yang sebenarnya.
+    assert "function bodyAfter(" in composer
+    assert "bodyAfter" in composer
+    assert "aogi-toast" in composer
 
 
 def test_composer_padding_is_click_through_while_dock_is_open():
