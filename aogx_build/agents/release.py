@@ -24,6 +24,15 @@ class ReleaseManagerAgent(BaseAgent):
         ai_required = context.providers.has_route("review")
         ai_records = [test for test in tests if json.loads(test["command"]).get("category") == "analysis-ai"]
         ai_analysis_ok = (not ai_required) or any(test["status"] == "passed" for test in ai_records)
+        # Provider yang sedang tidak tersedia (rate limit/down) hanya dicatat
+        # sebagai limitasi: pemeriksaan statis tetap jadi bukti build.
+        ai_unavailable = (
+            ai_required
+            and not ai_analysis_ok
+            and bool(ai_records)
+            and all(test["status"] in {"skipped", "warning"} for test in ai_records)
+        )
+        ai_analysis_ok = ai_analysis_ok or ai_unavailable
         review = db.fetch_one(
             "SELECT status FROM tasks WHERE project_id = ? AND agent = 'code_reviewer' ORDER BY created_at DESC LIMIT 1",
             (context.project_id,),
@@ -48,6 +57,11 @@ class ReleaseManagerAgent(BaseAgent):
             "failed_tests": len(failed_tests),
             "limitations": [
                 *context.specification.get("assumptions", []),
+                *(
+                    ["Analisis AI mendalam tidak tersedia pada run ini (provider gagal atau tidak merespons); bukti hanya dari pemeriksaan statis."]
+                    if ai_unavailable
+                    else []
+                ),
                 "Sistem tidak pernah menjalankan aplikasi hasil build; verifikasi runtime manual oleh pengguna tetap diperlukan.",
             ],
             "evaluated_at": now_iso(),

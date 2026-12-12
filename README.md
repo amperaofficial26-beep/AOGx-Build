@@ -65,41 +65,29 @@ Untuk Streamlit Community Cloud:
 
 ### API key melalui Streamlit Secrets
 
-Kamu tidak perlu memasukkan API key secara manual di aplikasi. Buka **App settings → Secrets** pada Streamlit Community Cloud, lalu tambahkan konfigurasi TOML berikut:
+Kamu tidak perlu memasukkan API key secara manual di aplikasi. Buka **App settings → Secrets** pada Streamlit Community Cloud, lalu cukup isi API key-nya:
 
 ```toml
-[providers.groq]
-api_key = "ISI_GROQ_API_KEY"
-chat_model = "openai/gpt-oss-120b"
-
-[providers.gemini]
-api_key = "ISI_GEMINI_API_KEY"
-
-[providers.nvidia]
-api_key = "ISI_NVIDIA_API_KEY"
-
-[routes.chat]
-provider = "groq"
-model = "openai/gpt-oss-120b"
-
-[routes.general]
-provider = "gemini"
-model = "gemini-2.0-flash"
-
-[routes.reasoning]
-provider = "gemini"
-model = "gemini-2.0-flash"
-
-[routes.coding]
-provider = "gemini"
-model = "gemini-2.0-flash"
-
-[routes.review]
-provider = "gemini"
-model = "gemini-2.0-flash"
+GEMINI_API_KEY = "ISI_GEMINI_API_KEY"
+GROQ_API_KEY = "ISI_GROQ_API_KEY"
+OPENROUTER_API_KEY = "ISI_OPENROUTER_API_KEY"
+COHERE_API_KEY = "ISI_COHERE_API_KEY"
+TAVILY_API_KEY = "ISI_TAVILY_API_KEY"
 ```
 
-Setelah menyimpan Secrets, restart app. AOGI.Build akan memuat API key dan routing secara otomatis. Chat biasa sekarang menggunakan route `chat` dengan provider **Groq** dan model default `openai/gpt-oss-120b`, dengan fallback `openai/gpt-oss-20b`. Model lama `llama-3.3-70b-versatile` sudah dihentikan Groq untuk paket free/developer dan akan otomatis diganti ketika aplikasi memuat Secrets. Jika `GROQ_API_KEY` tersedia tetapi route `chat` belum diisi, aplikasi akan otomatis membuat route chat Groq. Format alternatif yang juga didukung adalah `GEMINI_API_KEY`, `NVIDIA_API_KEY`, atau `AOGI_GEMINI_API_KEY` sebagai key flat di Secrets.
+Begitu key terbaca, aplikasi otomatis membuat route untuk seluruh kemampuan build: `reasoning`, `coding`, `review`, `chat`, `general`, dan `vision` (Gemini → Groq → OpenRouter → Cohere sebagai fallback). Jadi build benar-benar ditulis model, bukan template deterministik, tanpa perlu menulis tabel `[routes]`. Key juga boleh ditulis dalam bentuk `[providers.gemini] api_key = "…"`, `[gemini] api_key = "…"`, `GEMINI_KEY`, atau `AOGI_GEMINI_API_KEY`; `OPEN_ROUTER_API_KEY` juga dikenali.
+
+Provider tanpa model default (`xkiro`, `nvidia`) perlu menyebut modelnya sendiri, misalnya `XKIRO_API_KEY` + `XKIRO_MODEL`. Model default tiap provider bisa dipaksa lewat `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`, atau `COHERE_MODEL`. Kalau nama model default ternyata sudah dipensiunkan provider, aplikasi mengambil model pengganti dari katalog provider secara otomatis.
+
+Routing manual tetap didukung dan menang atas routing otomatis:
+
+```toml
+[routes.coding]
+provider = "gemini"
+model = "gemini-2.5-pro"
+```
+
+Status yang sedang aktif bisa dilihat di `/api/health` (`routes`, `build_routes_ready`) dan pada catatan build di aplikasi ("AI aktif — kode ditulis model (coding: …)"). Model tiap task juga dicatat di tabel `provider_usage`.
 
 Contoh lengkap tersedia di `.streamlit/secrets.toml.example`. Jangan commit file `secrets.toml` ke GitHub.
 

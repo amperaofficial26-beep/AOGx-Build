@@ -47,11 +47,11 @@ def test_groq_chat_route_is_configured_automatically():
     summary = apply_streamlit_secrets({"GROQ_API_KEY": "groq-secret"})
 
     assert summary["providers"] == ["groq"]
-    assert provider_manager.get_routes()["chat"] == {
-        "provider": "groq",
-        "model": "openai/gpt-oss-120b",
-        "fallbacks": [{"provider": "groq", "model": "openai/gpt-oss-20b"}],
-    }
+    route = provider_manager.get_routes()["chat"]
+    assert route["provider"] == "groq"
+    assert route["model"] == "openai/gpt-oss-120b"
+    assert route["fallbacks"] == [{"provider": "groq", "model": "openai/gpt-oss-20b"}]
+    assert route["auto"] is True
 
 
 def test_retired_groq_chat_model_is_migrated():
@@ -65,3 +65,66 @@ def test_retired_groq_chat_model_is_migrated():
     apply_streamlit_secrets(secrets)
 
     assert provider_manager.get_routes()["chat"]["model"] == "openai/gpt-oss-120b"
+
+
+def test_api_keys_alone_configure_every_build_route():
+    """Key di secrets harus langsung mengaktifkan build AI, bukan cuma chat.
+
+    Bug: dulu hanya route "chat" yang dibuat otomatis, jadi walaupun key
+    Gemini/Groq/OpenRouter terpasang, reviewer melaporkan "route review belum
+    dikonfigurasi" dan developer memakai template deterministik.
+    """
+    summary = apply_streamlit_secrets({"GEMINI_API_KEY": "gemini-secret"})
+
+    routes = provider_manager.get_routes()
+    for capability in ("reasoning", "coding", "review"):
+        assert routes[capability]["provider"] == "gemini"
+        assert routes[capability]["model"] == "gemini-2.5-flash"
+        assert routes[capability]["auto"] is True
+    assert summary["missing_build_routes"] == []
+    assert summary["capabilities"]["coding"] == "gemini/gemini-2.5-flash"
+
+
+def test_auto_routes_add_fallbacks_between_providers():
+    summary = apply_streamlit_secrets(
+        {
+            "GEMINI_API_KEY": "gemini-secret",
+            "GROQ_API_KEY": "groq-secret",
+            "OPENROUTER_API_KEY": "openrouter-secret",
+            "COHERE_API_KEY": "cohere-secret",
+        }
+    )
+
+    assert set(summary["providers"]) == {"gemini", "groq", "openrouter", "cohere"}
+    coding = provider_manager.get_routes()["coding"]
+    assert coding["provider"] == "gemini"
+    assert [item["provider"] for item in coding["fallbacks"]] == ["groq", "openrouter", "cohere"]
+    # Chat tetap memprioritaskan Groq (paling cepat) dengan fallback lain.
+    assert provider_manager.get_routes()["chat"]["provider"] == "groq"
+
+
+def test_manual_routes_are_never_overwritten_by_auto_routes():
+    secrets = {
+        "GEMINI_API_KEY": "gemini-secret",
+        "routes": {"coding": {"provider": "gemini", "model": "gemini-2.5-pro"}},
+    }
+
+    apply_streamlit_secrets(secrets)
+
+    coding = provider_manager.get_routes()["coding"]
+    assert coding["model"] == "gemini-2.5-pro"
+    assert "auto" not in coding
+
+
+def test_secret_key_aliases_are_recognised():
+    summary = apply_streamlit_secrets({"OPEN_ROUTER_API_KEY": "openrouter-secret"})
+
+    assert summary["providers"] == ["openrouter"]
+    assert provider_manager.get_api_key("openrouter") == "openrouter-secret"
+
+
+def test_tavily_key_enables_research():
+    summary = apply_streamlit_secrets({"TAVILY_API_KEY": "tavily-secret"})
+
+    assert "tavily" in summary["providers"]
+    assert provider_manager.get_tavily() is not None

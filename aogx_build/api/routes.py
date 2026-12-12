@@ -86,13 +86,22 @@ def _require_project(project_id: str) -> dict[str, Any]:
 
 @router.get("/health")
 def health() -> dict[str, Any]:
+    routes = provider_manager.get_routes()
+    capabilities = {
+        capability: f"{route.get('provider')}/{route.get('model')}"
+        for capability, route in routes.items()
+        if route.get("provider")
+    }
     return {
         "status": "ok",
         "version": settings.version,
         "timestamp": now_iso(),
         "execution": "static-analysis-only",
         "providers_configured": len(provider_manager.configured_providers()),
+        "providers": provider_manager.configured_providers(),
         "tavily_configured": bool(provider_manager.get_tavily()),
+        "routes": capabilities,
+        "build_routes_ready": all(capability in routes for capability in ("reasoning", "coding", "review")),
     }
 
 
