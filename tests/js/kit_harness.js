@@ -115,7 +115,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function main() {
   await sleep(80); // beri waktu kit menyuntik + scan pertama
 
-  check("kit injected (flag v5)", win.__aogiChatUi === "v5", "flag=" + win.__aogiChatUi);
+  check("kit injected (flag v6)", win.__aogiChatUi === "v6", "flag=" + win.__aogiChatUi);
   check("composer bridge registered", !!(win.__aogiComposer && typeof win.__aogiComposer.card === "function"));
 
   // 1) Posisi dock: menempel kotak input, bukan tepi kontainer komponen.
@@ -260,7 +260,69 @@ async function main() {
   await sleep(450);
   check("pengguna di atas -> gulir tidak dirampas", mainScroll.scrollTop === 0, "scrollTop=" + mainScroll.scrollTop);
 
-  // 9) Kartu terjawab (done) harus no-op.
+  // 9) Action bar di bawah pesan AI (salin/dengarkan/suka/generate ulang) harus
+  //    benar-benar bekerja pada struktur DOM Streamlit yang sebenarnya:
+  //    stElementContainer > stMarkdown > stMarkdownContainer > .aogi-msg, lalu
+  //    elemen berikutnya berisi isi pesan. Dulu kode mencari nextElementSibling
+  //    dari stMarkdown penanda — selalu null di DOM asli, jadi semua tombol mati.
+  const chatHost = doc.createElement("div");
+  chatHost.innerHTML =
+    `<div data-testid="stChatMessage">` +
+    `<div data-testid="stElementContainer"><div data-testid="stMarkdown">` +
+    `<div data-testid="stMarkdownContainer"><div class="aogi-msg" data-role="user" data-mid="u1"></div></div>` +
+    `</div></div>` +
+    `<div data-testid="stElementContainer"><div data-testid="stMarkdown">` +
+    `<div data-testid="stMarkdownContainer"><p>halo pertama</p></div>` +
+    `</div></div>` +
+    `<div data-testid="stElementContainer"><div data-testid="stMarkdown">` +
+    `<div data-testid="stMarkdownContainer"><div class="aogi-msg" data-role="assistant" data-mid="a1"></div></div>` +
+    `</div></div>` +
+    `<div data-testid="stElementContainer"><div data-testid="stMarkdown">` +
+    `<div data-testid="stMarkdownContainer"><p>Jawaban AI untuk pengguna.</p></div>` +
+    `</div></div>` +
+    `<div data-testid="stElementContainer"><div data-testid="stMarkdown">` +
+    `<div data-testid="stMarkdownContainer">` +
+    `<div class="aogi-actions">` +
+    `<button data-act="copy" title="Salin jawaban"></button>` +
+    `<button data-act="up" title="Suka"></button>` +
+    `<button data-act="down" title="Tidak suka"></button>` +
+    `<button data-act="regen" title="Generate ulang"></button>` +
+    `<span class="aogi-ts" data-ts="0"></span>` +
+    `</div></div></div></div>` +
+    `</div>`;
+  doc.body.appendChild(chatHost);
+  await sleep(400);
+
+  const copied = [];
+  Object.defineProperty(win, "isSecureContext", { value: true, configurable: true });
+  Object.defineProperty(win.navigator, "clipboard", {
+    value: { writeText: (text) => { copied.push(text); return Promise.resolve(); } },
+    configurable: true,
+  });
+  const copyBtn = chatHost.querySelector('[data-act="copy"]');
+  copyBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(60);
+  check("copy mengambil teks pesan AI", copied.length === 1 && copied[0].indexOf("Jawaban AI") >= 0, JSON.stringify(copied));
+  const toastEl = doc.getElementById("aogi-toast");
+  check("copy memberi umpan balik", !!(toastEl && /disalin/i.test(toastEl.textContent)), toastEl ? toastEl.textContent : "-");
+
+  const upBtn = chatHost.querySelector('[data-act="up"]');
+  upBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  check("suka -> aktif", upBtn.classList.contains("active"));
+  chatHost.querySelector('[data-act="down"]').dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  check("tidak suka membatalkan suka", !upBtn.classList.contains("active"));
+
+  const beforeRegen = sent.length;
+  chatHost.querySelector('[data-act="regen"]').dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(120);
+  const regenMsg = sent.slice(beforeRegen).map(parseVal).find((p) => p.regen);
+  check(
+    "generate ulang mengirim pesan terakhir (regen)",
+    !!(regenMsg && regenMsg.text === "halo pertama" && regenMsg.mode === "chat"),
+    JSON.stringify(regenMsg)
+  );
+
+  // 10) Kartu terjawab (done) harus no-op.
   const before = sent.length;
   const doneCard = doc.createElement("div");
   doneCard.className = "aogi-card done";

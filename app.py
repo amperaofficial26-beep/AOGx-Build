@@ -500,7 +500,7 @@ def render_chat_dock(pending: dict[str, Any]) -> None:
 
 
 def process_chat_pending(pending: dict[str, Any]) -> None:
-    """Jawab pesan chat tertunda — dijalankan SEBELUM kolom input digambar.
+    """Jawab pesan chat tertunda — dijalankan SETELAH kolom input digambar.
 
     Pesan pengguna sudah masuk riwayat satu run sebelumnya (``handle_prompt``
     hanya menambah pesan lalu ``st.rerun()``), jadi gelembung pesan pengguna
@@ -509,16 +509,13 @@ def process_chat_pending(pending: dict[str, Any]) -> None:
     jawaban AI tidak terlihat sampai provider selesai (bisa puluhan detik) —
     pesan kedua dan seterusnya tampak "tidak muncul".
 
-    Loader dirender di dua tempat: dock fixed di atas kolom input (selalu
-    terlihat, tidak ikut tergulung) dan di dalam alur chat.
+    Indikatornya hanya dock fixed di atas kolom input, jadi kolom input tetap
+    tampil dan bisa dipakai selama menunggu. Dulu gelembung chat transien
+    dirender di sini sebelum komposer — elemen itu mengambil alih posisi
+    komposer sehingga kolom input ikut berubah jadi "Thinking…".
     """
-    render_chat_dock(pending)
-    with st.chat_message("assistant"):
-        placeholder = st.empty()
-        placeholder.markdown(loader_html("Thinking"), unsafe_allow_html=True)
-        reply = _chat_reply_text()
-        placeholder.empty()
-        st.markdown(reply)
+    render_chat_dock(pending)  # dikirim ke browser sebelum provider dipanggil
+    reply = _chat_reply_text()
     append_message("assistant", reply)
     st.session_state.pop("aogi_chat_pending", None)
     st.rerun()
@@ -994,12 +991,6 @@ def main() -> None:
             st.session_state["aogi_notified_projects"] = notified
             st.rerun()
 
-    # Jawaban chat tertunda: pesan pengguna sudah tampil dari run sebelumnya,
-    # dan loader + jawaban dirender tepat setelah riwayat chat (di atas input).
-    pending_chat = st.session_state.get("aogi_chat_pending")
-    if isinstance(pending_chat, dict):
-        process_chat_pending(pending_chat)  # berakhir dengan st.rerun()
-
     # Kolom chat input digambar lebih dulu: fase thinking di bawah ini memblokir
     # run lalu `st.rerun()`, jadi komponen input harus sudah dikirim ke browser.
     submission = composer(key="aogx_composer", show_pills=not st.session_state["aogi_messages"])
@@ -1010,6 +1001,12 @@ def main() -> None:
     if isinstance(thinking, dict):
         render_thinking_dock(thinking)  # berakhir dengan st.rerun()
     render_card_dock()
+
+    # Jawaban chat tertunda dijawab setelah komposer: pesan pengguna sudah
+    # tampil, kolom input tetap hidup, dan indikatornya dock di atas input.
+    pending_chat = st.session_state.get("aogi_chat_pending")
+    if isinstance(pending_chat, dict):
+        process_chat_pending(pending_chat)  # berakhir dengan st.rerun()
 
     if isinstance(submission, dict) and submission.get("id") != st.session_state.get("aogx_last_submission"):
         st.session_state["aogx_last_submission"] = submission.get("id")
