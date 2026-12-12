@@ -6,12 +6,10 @@ branch kerja bisa diuji tanpa menjalankan seluruh halaman Streamlit.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from typing import Any
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from . import oauth as oauth_api
 from . import repos as repo_api
@@ -22,8 +20,8 @@ OAUTH_STATE_KEY = "aogi_oauth_state"
 OAUTH_VERIFIER_KEY = "aogi_oauth_verifier"
 OAUTH_HOST_KEY = "aogi_oauth_host"
 OAUTH_URL_KEY = "aogi_oauth_url"
-OAUTH_AUTOSTART_KEY = "aogi_oauth_autostart"
-OAUTH_HANDLED_KEY = "aogi_oauth_handled"
+
+
 def repo_state() -> dict[str, Any]:
     state = st.session_state.get(REPO_STATE_KEY)
     if not isinstance(state, dict):
@@ -111,8 +109,6 @@ def start_oauth(host: str) -> str:
     st.session_state[OAUTH_VERIFIER_KEY] = verifier
     st.session_state[OAUTH_HOST_KEY] = host
     st.session_state[OAUTH_URL_KEY] = url
-    st.session_state[OAUTH_AUTOSTART_KEY] = True
-    st.session_state.pop(OAUTH_HANDLED_KEY, None)
     return url
 
 
@@ -124,26 +120,8 @@ def oauth_start_url(host: str) -> str:
     return start_oauth(host)
 
 
-def render_auto_redirect() -> None:
-    """Ikuti URL otorisasi sekali (setelah toggle dinyalakan)."""
-    url = str(st.session_state.get(OAUTH_URL_KEY) or "")
-    if not url or not st.session_state.pop(OAUTH_AUTOSTART_KEY, False):
-        return
-    host = str(st.session_state.get(OAUTH_HOST_KEY) or "github")
-    label = repo_api.host_label(host)
-    target = json.dumps(url)
-    html = (
-        '<div style="font:12px system-ui;color:#c9aef7;padding:4px 0">Membuka halaman otorisasi '
-        + label
-        + "…</div><script>try{window.top.location.href="
-        + target
-        + ";}catch(e){}</script>"
-    )
-    components.html(html, height=0)
-
-
 def clear_oauth_attempt() -> None:
-    for key in (OAUTH_STATE_KEY, OAUTH_VERIFIER_KEY, OAUTH_HOST_KEY, OAUTH_URL_KEY, OAUTH_AUTOSTART_KEY):
+    for key in (OAUTH_STATE_KEY, OAUTH_VERIFIER_KEY, OAUTH_HOST_KEY, OAUTH_URL_KEY):
         st.session_state.pop(key, None)
 
 
@@ -154,20 +132,24 @@ def complete_oauth(params: Mapping[str, Any] | None) -> bool:
     pending = str(st.session_state.get(OAUTH_STATE_KEY) or "")
     if not data:
         return False
+    if not pending or data.get("state") != pending:
+        state["note"] = (
+            "State OAuth tidak cocok. Otorisasi diabaikan demi keamanan — mulai ulang dari ikon tautan."
+        )
+        # Callback asing tidak boleh menghapus percobaan OAuth yang masih sah.
+        return False
     if data.get("error"):
         state["note"] = (
             f"Otorisasi dibatalkan atau ditolak: {data.get('error_description') or data['error']}. "
             "Coba nyalakan toggle lagi."
         )
         clear_oauth_attempt()
+        try:
+            st.query_params.clear()
+        except Exception:  # noqa: BLE001
+            pass
         return False
     if not data.get("code"):
-        return False
-    if not pending or data.get("state") != pending:
-        state["note"] = (
-            "State OAuth tidak cocok. Otorisasi diabaikan demi keamanan — mulai ulang dari ikon tautan."
-        )
-        clear_oauth_attempt()
         return False
     host = str(st.session_state.get(OAUTH_HOST_KEY) or state.get("host") or "github")
     status = oauth_status(host)
@@ -228,6 +210,7 @@ def connect_repo(host: str, token: str, *, base_url: str = "") -> bool:
 
 
 def disconnect_repo() -> None:
+    clear_oauth_attempt()
     st.session_state[REPO_STATE_KEY] = {**repo_state(), "token": "", "login": "", "repos": [], "repo": "", "branches": [], "base_branch": "", "new_branch": "", "note": "Akun repositori diputuskan dari sesi ini."}
 
 
@@ -261,7 +244,8 @@ def repo_connect_dialog() -> None:
         elif value and not connected_here:
             url = oauth_start_url(host)
             if url:
-                st.link_button(f"Lanjutkan ke halaman otorisasi {label}", url, use_container_width=True)
+                st.session_state.pop(REPO_DIALOG_KEY, None)
+                st.rerun(scope="app")
         elif connected_here and not value:
             disconnect_repo()
             st.rerun()
@@ -320,6 +304,11 @@ def repo_composer_props() -> dict[str, Any]:
         "branch_selected": str(state.get("base_branch") or ""),
         "new_branch": str(state.get("new_branch") or ""),
         "repo_note": str(state.get("note") or ""),
+        # URL + CSRF state only: never send client_secret, token or PKCE verifier.
+        "oauth_url": str(st.session_state.get(OAUTH_URL_KEY) or ""),
+        "oauth_host": str(st.session_state.get(OAUTH_HOST_KEY) or ""),
+        "oauth_state": str(st.session_state.get(OAUTH_STATE_KEY) or ""),
+        "oauth_unavailable": bool(st.session_state.get(REPO_DIALOG_KEY) and not st.session_state.get(OAUTH_URL_KEY)),
     }
 
 
@@ -344,6 +333,15 @@ def handle_repo_action(submission: dict[str, Any]) -> bool:
                 "Gunakan token manual, atau isi client id/secret OAuth di Streamlit secrets."
             )
             st.session_state[REPO_DIALOG_KEY] = True
+        st.rerun()
+    elif action == "oauth_callback":
+        params = submission.get("params")
+        if isinstance(params, dict):
+            complete_oauth(params)
+        st.rerun()
+    elif action == "cancel_oauth":
+        clear_oauth_attempt()
+        state["note"] = "Otorisasi dibatalkan. Nyalakan toggle untuk mencoba lagi."
         st.rerun()
     elif action == "disconnect":
         disconnect_repo()
