@@ -464,24 +464,63 @@ def render_live_status(project_id: str) -> None:
                 st.warning(f"Run berakhir dengan status: {status_label(project['status'])}.")
 
 
-def handle_chat_prompt(text: str) -> None:
+CHAT_DOCK_KEY = "aogi_chat_dock"
+
+
+def _chat_reply_text() -> str:
+    """Minta jawaban chat ke provider; kegagalan apa pun jadi pesan yang tampil."""
+    try:
+        reply = generate_chat_reply([
+            {**item, "content": item.get("context", item["content"])}
+            for item in st.session_state["aogi_messages"]
+        ])
+    except Exception as exc:  # noqa: BLE001 - chat must remain usable on provider failures
+        reply = f"Maaf, saya gagal menghasilkan jawaban: {exc}"
+    messages = st.session_state["aogi_messages"]
+    attachments = messages[-1].get("attachments", []) if messages else []
+    if any(not item.get("text") for item in attachments):
+        reply += "\n\nCatatan: gambar dan file nonteks belum dapat dianalisis oleh backend."
+    if any(item.get("truncated") for item in attachments):
+        reply += "\n\nCatatan: isi lampiran teks dibatasi hingga 20.000 karakter total."
+    return reply
+
+
+def render_chat_dock(pending: dict[str, Any]) -> None:
+    """Loader 'Thinking' melayang tepat di atas kolom input selama menjawab."""
+    token = str(pending.get("token") or "chat")
+    with st.container(key=CHAT_DOCK_KEY):
+        st.markdown(
+            _dock_html(
+                loader_html("Thinking", "Menyusun jawaban…"),
+                token=token,
+                kind="aogi-card-dock--think",
+            ),
+            unsafe_allow_html=True,
+        )
+
+
+def process_chat_pending(pending: dict[str, Any]) -> None:
+    """Jawab pesan chat tertunda — dijalankan SEBELUM kolom input digambar.
+
+    Pesan pengguna sudah masuk riwayat satu run sebelumnya (``handle_prompt``
+    hanya menambah pesan lalu ``st.rerun()``), jadi gelembung pesan pengguna
+    langsung tampil tanpa menunggu provider AI. Dulu jawaban provider diminta
+    di run yang sama sebelum riwayat dirender, sehingga pesan pengguna dan
+    jawaban AI tidak terlihat sampai provider selesai (bisa puluhan detik) —
+    pesan kedua dan seterusnya tampak "tidak muncul".
+
+    Loader dirender di dua tempat: dock fixed di atas kolom input (selalu
+    terlihat, tidak ikut tergulung) dan di dalam alur chat.
+    """
+    render_chat_dock(pending)
     with st.chat_message("assistant"):
         placeholder = st.empty()
         placeholder.markdown(loader_html("Thinking"), unsafe_allow_html=True)
-        try:
-            reply = generate_chat_reply([
-                {**item, "content": item.get("context", item["content"])}
-                for item in st.session_state["aogi_messages"]
-            ])
-        except Exception as exc:  # noqa: BLE001 - chat must remain usable on provider failures
-            reply = f"Maaf, saya gagal menghasilkan jawaban: {exc}"
+        reply = _chat_reply_text()
         placeholder.empty()
-        if any(not item.get("text") for item in st.session_state["aogi_messages"][-1].get("attachments", [])):
-            reply += "\n\nCatatan: gambar dan file nonteks belum dapat dianalisis oleh backend."
-        if any(item.get("truncated") for item in st.session_state["aogi_messages"][-1].get("attachments", [])):
-            reply += "\n\nCatatan: isi lampiran teks dibatasi hingga 20.000 karakter total."
         st.markdown(reply)
     append_message("assistant", reply)
+    st.session_state.pop("aogi_chat_pending", None)
     st.rerun()
 
 
@@ -823,7 +862,8 @@ def handle_prompt(
             st.rerun()
             return
         del messages[index + 1:]
-        handle_chat_prompt(last)
+        st.session_state["aogi_chat_pending"] = {"text": last, "token": _new_card_token()}
+        st.rerun()
         return
 
     _cancel_wizard()  # pesan baru membatalkan wizard kartu yang sedang berjalan
@@ -870,8 +910,10 @@ def handle_prompt(
         st.session_state["aogi_messages"][-1]["context"] = context
 
     if mode == "chat" or (mode != "build" and not is_build_request(text)):
-        handle_chat_prompt(text)
-        return
+        # Tampilkan pesan pengguna lebih dulu; provider dipanggil di run
+        # berikutnya (process_chat_pending) supaya UI tidak terasa diam.
+        st.session_state["aogi_chat_pending"] = {"text": text, "token": _new_card_token()}
+        st.rerun()
 
     parsed_target, instruction = parse_prompt(text)
     if text.split(maxsplit=1)[0].lower() in TARGET_PREFIXES:
@@ -951,6 +993,12 @@ def main() -> None:
             notified.add(project_id)
             st.session_state["aogi_notified_projects"] = notified
             st.rerun()
+
+    # Jawaban chat tertunda: pesan pengguna sudah tampil dari run sebelumnya,
+    # dan loader + jawaban dirender tepat setelah riwayat chat (di atas input).
+    pending_chat = st.session_state.get("aogi_chat_pending")
+    if isinstance(pending_chat, dict):
+        process_chat_pending(pending_chat)  # berakhir dengan st.rerun()
 
     # Kolom chat input digambar lebih dulu: fase thinking di bawah ini memblokir
     # run lalu `st.rerun()`, jadi komponen input harus sudah dikirim ke browser.

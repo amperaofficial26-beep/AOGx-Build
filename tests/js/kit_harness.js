@@ -115,7 +115,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function main() {
   await sleep(80); // beri waktu kit menyuntik + scan pertama
 
-  check("kit injected (flag v4)", win.__aogiChatUi === "v4", "flag=" + win.__aogiChatUi);
+  check("kit injected (flag v5)", win.__aogiChatUi === "v5", "flag=" + win.__aogiChatUi);
   check("composer bridge registered", !!(win.__aogiComposer && typeof win.__aogiComposer.card === "function"));
 
   // 1) Posisi dock: menempel kotak input, bukan tepi kontainer komponen.
@@ -237,7 +237,30 @@ async function main() {
   await sleep(450);
   check("dock hilang -> tanda dilepas", !win.document.documentElement.classList.contains("aogi-dock-open"));
 
-  // 8) Kartu terjawab (done) harus no-op.
+  // 8) Pesan baru: gulir ke bawah bila pengguna sedang di bawah, dan JANGAN
+  //    rampas posisi gulir bila pengguna sedang membaca pesan lama.
+  const mainScroll = doc.createElement("div");
+  mainScroll.setAttribute("data-testid", "stMain");
+  Object.defineProperty(mainScroll, "scrollHeight", { value: 1000, configurable: true });
+  Object.defineProperty(mainScroll, "clientHeight", { value: 600, configurable: true });
+  Object.defineProperty(mainScroll, "scrollTop", { value: 400, writable: true, configurable: true });
+  doc.body.appendChild(mainScroll);
+  await sleep(450);
+  const freshMsg = doc.createElement("div");
+  freshMsg.className = "aogi-msg";
+  doc.body.appendChild(freshMsg);
+  await sleep(450);
+  check("pesan baru -> auto-scroll ke bawah", mainScroll.scrollTop === 1000, "scrollTop=" + mainScroll.scrollTop);
+
+  mainScroll.scrollTop = 0; // pengguna menggulung ke atas
+  await sleep(450);
+  const olderMsg = doc.createElement("div");
+  olderMsg.className = "aogi-msg";
+  doc.body.appendChild(olderMsg);
+  await sleep(450);
+  check("pengguna di atas -> gulir tidak dirampas", mainScroll.scrollTop === 0, "scrollTop=" + mainScroll.scrollTop);
+
+  // 9) Kartu terjawab (done) harus no-op.
   const before = sent.length;
   const doneCard = doc.createElement("div");
   doneCard.className = "aogi-card done";

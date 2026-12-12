@@ -43,8 +43,8 @@ input[type=file]{display:none}
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
-    if(window.__aogiChatUi === 'v4') return;
-    window.__aogiChatUi = 'v4';
+    if(window.__aogiChatUi === 'v5') return;
+    window.__aogiChatUi = 'v5';
     var SEL = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,tr,hr';
     var DOCK_GAP = 10;    // jarak tepi bawah kartu ke tepi atas kotak input
     var ENTER_MS = 1100;  // umur class animasi masuk
@@ -161,6 +161,40 @@ input[type=file]{display:none}
       dock.classList.add('aogi-dock-in');
       window.setTimeout(function(){ dock.classList.remove('aogi-dock-in'); }, ENTER_MS);
     }
+    /* ---------- Auto-scroll: pesan baru harus terlihat ---------- */
+    var nearBottom = true;
+    var lastMsgCount = -1;
+    function scrollBox(){
+      var el = document.querySelector('[data-testid="stMain"]');
+      return (el && el.scrollHeight > el.clientHeight + 2) ? el : null;
+    }
+    function atBottom(){
+      var el = scrollBox();
+      if(el) return (el.scrollHeight - el.scrollTop - el.clientHeight) < 180;
+      var doc = document.documentElement;
+      var top = window.scrollY || doc.scrollTop || 0;
+      return (doc.scrollHeight - top - window.innerHeight) < 180;
+    }
+    function toBottom(){
+      var el = scrollBox();
+      if(el) el.scrollTop = el.scrollHeight;
+      try{
+        var doc = document.documentElement;
+        if(doc.scrollHeight > window.innerHeight + 2) window.scrollTo(0, doc.scrollHeight);
+      }catch(err){}
+    }
+    function trackScroll(){ nearBottom = atBottom(); }
+    // Pesan baru tergulung ke bawah hanya bila pengguna memang sedang di bawah
+    // (tidak merampas posisi gulir saat ia membaca pesan lama).
+    function followMessages(){
+      var count = document.querySelectorAll('.aogi-msg').length;
+      if(count !== lastMsgCount){
+        var grew = lastMsgCount >= 0 && count > lastMsgCount;
+        lastMsgCount = count;
+        if(grew && nearBottom) toBottom();
+      }
+      nearBottom = atBottom();
+    }
     var dockOpen = null;
     function markDockOpen(open){
       if(dockOpen === open) return;
@@ -168,6 +202,7 @@ input[type=file]{display:none}
       document.documentElement.classList.toggle('aogi-dock-open', open);
     }
     function scan(){
+      followMessages();
       document.querySelectorAll('.aogi-msg').forEach(revealMarker);
       var dock = activeDock();
       markDockOpen(!!dock);
@@ -339,6 +374,7 @@ input[type=file]{display:none}
     setInterval(scan, 350);
     setInterval(stamp, 30000);
     window.addEventListener('scroll', positionDock, true);
+    window.addEventListener('scroll', trackScroll, true);
     window.addEventListener('resize', positionDock);
   }catch(err){ /* UI kit tidak boleh merusak halaman */ }
 })();
@@ -367,5 +403,5 @@ post('streamlit:componentReady',{apiVersion:1});resize();
 window.addEventListener('resize',reportBox);
 setInterval(reportBox,600);
 try{if(window.ResizeObserver){const ro=new ResizeObserver(reportBox);ro.observe(document.querySelector('.wrap'));ro.observe(document.querySelector('.box'))}}catch(err){}
-try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v4'){window.parent.__aogiKitInjected='v4';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
+try{if(window.parent!==window){window.parent.__aogiComposer={send:function(text,mode,regen){send({text:text,mode:mode||'chat',regen:!!regen})},card:function(payload){post('streamlit:setComponentValue',{value:{id:Date.now()+'-'+Math.random(),card:payload},dataType:'json'})}};if(window.parent.__aogiKitInjected!=='v5'){window.parent.__aogiKitInjected='v5';const s=window.parent.document.createElement('script');s.textContent=document.getElementById('chat-ui-src').textContent;window.parent.document.head.appendChild(s)}}}catch(err){}
 </script></body></html>
