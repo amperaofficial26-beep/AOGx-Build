@@ -581,3 +581,100 @@ def test_status_notifications_are_compact_chips_not_big_boxes():
     assert ".aogi-alert{" in css and ".aogi-alert--error" in css and ".aogi-alert--warning" in css
     # Chip pakai ukuran font kecil dan inline-flex (bukan blok penuh).
     assert "inline-flex" in css.split(".aogi-alert{")[1].split("}")[0]
+
+
+def _sample_bugs():
+    return [
+        {"title": "Kemungkinan SQL interpolation", "severity": "medium", "status": "open", "file_path": "app.py", "line_number": 36, "description": "Pola berisiko ditemukan pada baris 36."},
+        {"title": "Logika saldo salah", "severity": "high", "status": "open", "file_path": "src/App.jsx", "line_number": 12, "description": "Total tidak dijumlahkan saat item dihapus."},
+        {"title": "Sudah diperbaiki", "severity": "critical", "status": "resolved", "file_path": "x.py", "description": "abaikan"},
+    ]
+
+
+def test_findings_list_puts_blocking_first_with_file_and_detail():
+    from aogx_build.chat_ui import findings_html
+
+    html = findings_html(_sample_bugs())
+
+    assert "Temuan terbuka · 2" in html  # temuan resolved tidak ikut
+    assert "1 blocking" in html
+    # Blocking dirender lebih dulu daripada temuan medium.
+    assert html.index("Logika saldo salah") < html.index("Kemungkinan SQL interpolation")
+    assert "Blocking" in html and "Non-blocking" in html
+    assert "src/App.jsx:12" in html and "app.py:36" in html
+    assert "Total tidak dijumlahkan saat item dihapus." in html
+    assert "Sudah diperbaiki" not in html
+
+
+def test_findings_html_escapes_untrusted_text():
+    from aogx_build.chat_ui import findings_html
+
+    html = findings_html(
+        [{"title": "<script>alert(1)</script>", "severity": "high", "status": "open", "file_path": "a.js", "description": "<img src=x>"}]
+    )
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "<img" not in html
+
+
+def test_bug_report_markdown_lists_every_open_finding():
+    from aogx_build.chat_ui import bugs_markdown
+
+    report = bugs_markdown("Kasir", _sample_bugs())
+
+    assert report.startswith("# BUG_REPORT — Kasir")
+    assert "Total temuan terbuka: **2**" in report
+    assert "| 1 | High | ya | src/App.jsx:12 | Logika saldo salah |" in report
+    assert "**Saran perbaikan:**" not in report  # tidak mengarang saran
+    assert "AOGI.Build tidak menjalankan aplikasi" in report
+
+
+def test_finished_run_shows_findings_panel_below_log(client):
+    """Temuan + tombol unduh muncul di pesan status akhir, bukan cuma di log."""
+    from aogx_build.db import db
+    from aogx_build.utils import new_id, now_iso
+
+    project_id = client.post(
+        "/api/projects", json={"instruction": "buatkan aplikasi kasir", "auto_start": False}
+    ).json()["id"]
+    db.insert(
+        "bugs",
+        {
+            "id": new_id("bug"),
+            "project_id": project_id,
+            "title": "Logika saldo salah",
+            "description": "Total tidak dijumlahkan saat item dihapus.",
+            "severity": "high",
+            "status": "open",
+            "file_path": "src/App.jsx",
+            "line_number": 12,
+            "created_at": now_iso(),
+        },
+    )
+
+    from aogx_build.config import settings
+
+    workspace = settings.projects_dir / project_id / "workspace" / "src"
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "App.jsx").write_text("export default function App() { return null; }\n", encoding="utf-8")
+
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30)
+    app.session_state["aogi_active_project_id"] = project_id
+    app.session_state["aogi_messages"] = [
+        {
+            "role": "assistant",
+            "id": "m-finish",
+            "content": "Status: **Needs Attention**",
+            "log_html": '<div class="aogi-log">log</div>',
+            "findings": True,
+            "project_id": project_id,
+        }
+    ]
+    app.run()
+    assert not app.exception
+
+    rendered = " ".join(str(item.value) for item in app.markdown)
+    assert "aogi-findings" in rendered
+    assert "Logika saldo salah" in rendered and "src/App.jsx:12" in rendered
+    labels = {str(getattr(button, "label", "")) for button in app.get("download_button")}
+    assert any("BUG_REPORT.md" in label for label in labels)
+    assert any("ZIP" in label for label in labels)
