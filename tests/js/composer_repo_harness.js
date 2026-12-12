@@ -123,17 +123,23 @@ async function main() {
   check("branch baru tampil", !$("repoNew").hidden && $("repoNew").textContent.includes("aogi/kalkulator-1210-1445"), $("repoNew").textContent);
   check("pemilih branch disembunyikan saat branch baru ada", $("branchPick").hidden);
 
-  // 6. Ikon tautan → panel layanan → action connect.
+  // 6. Inline tray: logo + toggle sejajar dengan toolbar, bukan panel overlay.
   $("link").click();
   check("panel tautan terbuka", $("linkPanel").classList.contains("open"));
-  check("panel tautan berjudul Connections", $("linkPanel").textContent.includes("Connections"));
+  check("tray memiliki nama aksesibel Connections", $("linkPanel").getAttribute("aria-label") === "Connections");
+  check("tray tepat setelah ikon tautan dalam toolbar", $("link").nextElementSibling === $("linkPanel") && $("linkPanel").parentElement.classList.contains("bar"));
+  check("tray bukan lagi panel overlay", !$("linkPanel").classList.contains("panel"));
+  check("kedua layanan memakai logo SVG bukan emoji", $("linkPanel").querySelectorAll(".conn-label svg").length === 2 && !/[🐙🦊]/u.test($("linkPanel").textContent));
+  check("status expanded dan aria-hidden sesuai saat terbuka", $("link").getAttribute("aria-expanded") === "true" && $("linkPanel").getAttribute("aria-hidden") === "false");
+  check("toggle dapat difokuskan saat tray terbuka", !$("linkPanel").inert);
+  check("toolbar punya mode responsif saat terbuka", doc.querySelector(".bar").classList.contains("connections-open"));
   check("toggle GitHub menyala saat akun GitHub terhubung", $("ghConnect").classList.contains("on"));
   check("toggle GitLab mati saat akun GitHub terhubung", !$("glConnect").classList.contains("on"));
   $("ghConnect").click();
   values = componentValues();
   check(
-    "klik toggle GitHub mengirim action authorize",
-    values.some((v) => v.action === "authorize" && v.host === "github"),
+    "klik toggle aktif memutus koneksi",
+    values.some((v) => v.action === "disconnect"),
     JSON.stringify(values),
   );
 
@@ -146,16 +152,33 @@ async function main() {
     JSON.stringify(values),
   );
 
-  // 7. Putuskan akun.
+  // 7. Buka/tutup, eksklusivitas, keyboard, dan authorize saat belum terhubung.
   $("link").click();
-  check("tombol putuskan akun muncul saat terhubung", !$("repoUnlink").hidden);
-  $("repoUnlink").click();
-  values = componentValues();
-  check(
-    "klik putuskan mengirim action disconnect",
-    values.some((v) => v.action === "disconnect"),
-    JSON.stringify(values),
-  );
+  $("link").click();
+  check("klik tautan kedua menutup tray", !$("linkPanel").classList.contains("open"));
+  check("tray tertutup keluar dari fokus keyboard", $("linkPanel").inert && $("linkPanel").getAttribute("aria-hidden") === "true");
+  $("link").click();
+  $("gear").click();
+  check("pengaturan menutup tray dan reset ikon", !$("linkPanel").classList.contains("open") && $("link").getAttribute("aria-expanded") === "false");
+  $("link").click();
+  check("membuka tray menutup panel lainnya", !$("settings").classList.contains("open"));
+  doc.dispatchEvent(new window.KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+  check("Escape menutup dan mengembalikan fokus ke ikon tautan", !$("linkPanel").classList.contains("open") && doc.activeElement === $("link"));
+  $("link").click();
+  $("text").click();
+  check("klik kolom pesan menutup tray", !$("linkPanel").classList.contains("open"));
+  render({repo_connected:false});
+  $("link").click();
+  check("toggle mati memiliki label hubungkan", $("ghConnect").getAttribute("aria-label") === "Hubungkan GitHub");
+  $("ghConnect").click();
+  check("toggle GitHub mati mengirim authorize", componentValues().some(v=>v.action==='authorize' && v.host==='github'));
+  $("link").click();
+  $("text").value="halo";
+  $("send").click();
+  check("kirim pesan menutup tray", !$("linkPanel").classList.contains("open"));
+  const css=doc.querySelector("style").textContent;
+  check("animasi stagger GitLab tertunda setelah GitHub", css.includes(".conn:nth-child(2)") && css.includes("transition-delay:130ms"));
+  check("reduced-motion dihormati", css.includes("prefers-reduced-motion:reduce") && css.includes("transition:none;transition-delay:0s"));
 
   window.close();
   console.log(failures === 0 ? "ALL PASS" : `${failures} GAGAL`);
