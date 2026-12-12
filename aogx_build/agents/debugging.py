@@ -56,14 +56,21 @@ class DebuggingAgent(BaseAgent):
                 context.event("debug_ai_unavailable", f"Patch AI tidak tersedia; beralih ke perbaikan deterministik terbatas. Alasan: {exc}", level="warning")
         if not patches:
             patches = self._deterministic_fixes(context, candidate_files)
-            diagnosis = diagnosis or "Applied safe deterministic fixes for recognized failure patterns."
+        if not patches:
+            # Jangan mengklaim sudah memperbaiki apa pun: pesan ini dulu berbunyi
+            # "Applied safe deterministic fixes ..." padahal tidak ada patch,
+            # sehingga log build terlihat kontradiktif dan membingungkan.
+            diagnosis = diagnosis or (
+                f"Tidak ada patch otomatis yang aman untuk {len(bugs)} temuan terbuka; "
+                "perbaikan manual diperlukan dan detailnya tersimpan di daftar bug."
+            )
+            context.event("debugging_unresolved", diagnosis, level="error", data={"bug_count": len(bugs)})
+            return {"status": "unresolved", "patches": [], "diagnosis": diagnosis, "bugs": [bug["id"] for bug in bugs]}
         for relative, content in patches.items():
             path = self._safe_path(context.workdir, relative)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-        if not patches:
-            context.event("debugging_unresolved", "Penyebab tidak dapat diperbaiki secara aman tanpa patch yang tervalidasi.", level="error", data={"bug_count": len(bugs)})
-            return {"status": "unresolved", "patches": [], "diagnosis": diagnosis, "bugs": [bug["id"] for bug in bugs]}
+        diagnosis = diagnosis or f"{len(patches)} berkas diperbaiki dengan patch deterministik yang aman."
         context.event("debugging_patched", f"{len(patches)} file diperbaiki. Menunggu regression test.", data={"files": sorted(patches), "diagnosis": diagnosis})
         return {"status": "repaired", "patches": sorted(patches), "diagnosis": diagnosis, "bugs": [bug["id"] for bug in bugs]}
 
