@@ -8,7 +8,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
-from ..utils import IGNORED_DIRS, extract_json, extract_json_lenient, json_dumps, new_id, now_iso, truncate
+from ..utils import IGNORED_DIRS, NON_CODE_DIRS, extract_json, extract_json_lenient, is_code_path, json_dumps, new_id, now_iso, truncate
 from .base import AgentContext, BaseAgent
 
 SOURCE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".json"}
@@ -101,7 +101,7 @@ class TestingEngineerAgent(BaseAgent):
             if not path.is_file():
                 continue
             relative_path = path.relative_to(context.workdir)
-            if any(part in IGNORED_DIRS for part in relative_path.parts):
+            if any(part in IGNORED_DIRS or part.lower() in NON_CODE_DIRS for part in relative_path.parts):
                 continue
             relative = str(relative_path)
             suffix = path.suffix.lower()
@@ -366,16 +366,21 @@ class TestingEngineerAgent(BaseAgent):
             )
             if not isinstance(raw_findings, list):
                 raise TypeError("findings must be a list")
-            allowed = {"critical", "high", "medium", "low"}
+            # "info" dipakai untuk temuan non-kode (lihat penurunan severity di bawah).
+            allowed = {"critical", "high", "medium", "low", "info"}
             findings: list[dict[str, Any]] = []
             for item in raw_findings[:30]:
                 if not isinstance(item, dict):
                     continue
                 severity = str(item.get("severity") or "medium").lower()
+                file_value = item.get("file")
+                # Temuan yang menunjuk dokumen bukan temuan kode: paling tinggi "info".
+                if file_value and not is_code_path(str(file_value)):
+                    severity = "info"
                 findings.append(
                     {
                         "severity": severity if severity in allowed else "medium",
-                        "file": item.get("file"),
+                        "file": file_value,
                         "line": item.get("line"),
                         "title": str(item.get("title") or "Analisis AI")[:300],
                         "description": str(item.get("description") or "")[:3000],
@@ -383,6 +388,7 @@ class TestingEngineerAgent(BaseAgent):
                         "source": "ai-analysis",
                     }
                 )
+            findings = self._dedupe_findings(findings)
             blocking = [
                 item for item in findings if item["severity"] in {"critical", "high"}
             ]
@@ -429,6 +435,23 @@ class TestingEngineerAgent(BaseAgent):
                 level="warning",
             )
             return record, f"unavailable:{exc}", None, None
+
+    @staticmethod
+    def _dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Gabungkan temuan kembar (judul + berkas + baris sama) jadi satu."""
+        seen: set[tuple[str, str, str]] = set()
+        unique: list[dict[str, Any]] = []
+        for finding in findings:
+            key = (
+                str(finding.get("title") or "").strip().lower(),
+                str(finding.get("file") or "").strip(),
+                str(finding.get("line") or "").strip(),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(finding)
+        return unique
 
     def _save_bug(self, context: AgentContext, finding: dict[str, Any]) -> None:
         db.insert(
@@ -562,7 +585,7 @@ class TestingEngineerAgent(BaseAgent):
             if not path.is_file() or path.suffix.lower() not in SOURCE_SUFFIXES:
                 continue
             relative_path = path.relative_to(root)
-            if any(part in IGNORED_DIRS for part in relative_path.parts):
+            if any(part in IGNORED_DIRS or part.lower() in NON_CODE_DIRS for part in relative_path.parts):
                 continue
             if path.stat().st_size > 100000:
                 continue

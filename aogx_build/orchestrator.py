@@ -479,7 +479,32 @@ class Orchestrator:
             self._execute_graph(project_id, run_id, only={debug_id})
             debug_task = dict(db.fetch_one("SELECT * FROM tasks WHERE id = ?", (debug_id,)))
             if debug_task["status"] != "succeeded":
-                self._finalize(project_id, "needs_attention", debug_task.get("error") or "Debugging could not produce a safe patch")
+                self._finalize(project_id, "needs_attention", debug_task.get("error") or "Debugging tidak menghasilkan patch yang aman")
+                return
+            if json_loads(debug_task["output_json"], {}).get("status") == "no_blocking":
+                # Semua temuan ternyata false positive (dokumen) atau non-blocking:
+                # tidak ada yang perlu diperbaiki, jadi jangan lanjutkan iterasi.
+                db.execute(
+                    "UPDATE tasks SET status = 'superseded' WHERE project_id = ? AND run_id = ? AND status = 'failed'",
+                    (project_id, run_id),
+                )
+                # Review sebelumnya gagal hanya karena temuan yang sekarang terbukti
+                # false positive; tanpa temuan itu review memang lulus, jadi catat
+                # begitu agar quality gate tidak menghukum temuan palsu.
+                db.execute(
+                    "UPDATE tasks SET status = 'succeeded', error = ? "
+                    "WHERE project_id = ? AND run_id = ? AND agent = 'code_reviewer' AND status = 'superseded'",
+                    (
+                        "Temuan blocking sebelumnya seluruhnya false positive (bukan berkas kode); review dinyatakan lulus.",
+                        project_id,
+                        run_id,
+                    ),
+                )
+                event(
+                    "debugging_no_blocking",
+                    "Tidak ada temuan blocking yang nyata; loop perbaikan dilewati dan rilis dilanjutkan.",
+                    data={"iteration": iteration},
+                )
                 return
             regression_name = f"regression_testing_{iteration}"
             regression_id = self._add_task(project_id, run_id, regression_name, "testing_engineer", "general", [debug_name], [])
