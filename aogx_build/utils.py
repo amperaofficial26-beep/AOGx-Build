@@ -69,20 +69,40 @@ NAME_STOPWORDS = {
     "simple", "sederhana", "minimalis", "modern", "keren", "bagus", "baik",
     "baru", "kecil", "mini", "lengkap", "full", "donk", "dong", "yah", "ya",
     "create", "make", "build", "an", "a", "the", "for", "with", "and",
+    # Kata pengisi/pertanyaan: dulu ikut jadi nama (\`bisa buat aplikasi nggak\` →
+    # "Nggak"). Semua ini bukan nama aplikasi.
+    "kamu", "anda", "kau", "kalian", "bisakah", "dapatkah", "boleh", "bolehkah",
+    "nggak", "ngga", "enggak", "gak", "ga", "tidak", "tak", "kah", "kan",
+    "apakah", "apa", "mau", "ingin", "pengen", "butuh", "perlu", "minta",
+    "coba", "suatu", "deh", "sih", "nih", "loh", "kok", "aja", "saja",
+    "juga", "dulu", "pakai", "menggunakan", "punya", "milik", "nya", "banget",
+    "kak", "min", "mas", "mbak", "halo", "hai", "hello", "hi",
 }
+TARGET_PREFIX_PATTERN = re.compile(
+    r"^\s*/(?:web|html|streamlit(?:\+github)?|flask|fastapi|react|nextjs)\b",
+    re.IGNORECASE,
+)
 
 
 def derive_project_name(instruction: str) -> str:
     """Nama aplikasi yang rapi dari instruksi pengguna (bukan slug perintah).
 
     Contoh: "buatkan saya aplikasi kalkulator" → "Kalkulator".
+    Prefix target ("/react …") dibuang, dan kata pengisi/pertanyaan tidak pernah
+    dipakai jadi nama — dulu "bisa buat aplikasi nggak" menghasilkan "Nggak".
     """
-    first_line = (instruction or "").split("\n", 1)[0][:120]
-    words = re.findall(r"[A-Za-z0-9]+", first_line.lower())
-    core = [word for word in words if word not in NAME_STOPWORDS] or words
+    text = (instruction or "").strip()
+    if not text:
+        return "Aplikasi Saya"
+    first_line = text.split("\n", 1)[0][:160]
+    first_line = TARGET_PREFIX_PATTERN.sub(" ", first_line)
+    words = re.findall(r"[A-Za-z][A-Za-z0-9']*", first_line)
+    core = [word for word in words if len(word) > 1 and word.lower() not in NAME_STOPWORDS]
     if not core:
         return "Aplikasi Saya"
-    return " ".join(core[:3]).title()[:48]
+    # Pertahankan penulisan khusus seperti "SQLite"/"API", selebihnya Title Case.
+    labelled = [word if not word.islower() else word.capitalize() for word in core[:3]]
+    return " ".join(labelled)[:48]
 
 
 def sha256_text(text: str) -> str:

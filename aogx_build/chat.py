@@ -79,6 +79,113 @@ QUESTION_PHRASES = (
     "kenapa",
     "why",
 )
+# Pertanyaan yang membuka kalimat = minta penjelasan, bukan perintah build.
+QUESTION_PREFIXES = (
+    "bagaimana",
+    "gimana",
+    "cara ",
+    "jelaskan",
+    "jelasin",
+    "apa itu",
+    "apa yang",
+    "apakah",
+    "kenapa",
+    "mengapa",
+    "how to",
+    "what is",
+    "what's",
+    "explain",
+    "why",
+    "tell me about",
+)
+# Kata pengisi: tidak dihitung sebagai "objek" yang mau dibuat.
+FILLER_WORDS = {
+    "kamu",
+    "anda",
+    "kau",
+    "kalian",
+    "saya",
+    "aku",
+    "kami",
+    "kita",
+    "bisa",
+    "bisakah",
+    "dapat",
+    "dapatkah",
+    "mampu",
+    "boleh",
+    "bolehkah",
+    "bs",
+    "nggak",
+    "ngga",
+    "enggak",
+    "gak",
+    "ga",
+    "tidak",
+    "tak",
+    "kan",
+    "kah",
+    "apa",
+    "apakah",
+    "halo",
+    "hai",
+    "hello",
+    "hi",
+    "min",
+    "kak",
+    "mas",
+    "mbak",
+    "dong",
+    "donk",
+    "deh",
+    "sih",
+    "ya",
+    "yah",
+    "nih",
+    "loh",
+    "kok",
+    "tolong",
+    "mohon",
+    "coba",
+    "minta",
+    "please",
+    "sebuah",
+    "suatu",
+    "yang",
+    "untuk",
+    "dengan",
+    "dan",
+    "atau",
+    "di",
+    "ke",
+    "dari",
+    "pada",
+    "dalam",
+    "itu",
+    "ini",
+    "nya",
+    "punya",
+    "milik",
+    "mau",
+    "ingin",
+    "pengen",
+    "butuh",
+    "perlu",
+}
+# Token generik = kata kerja/nama build + pengisi. Kata di luar ini dianggap
+# objek spesifik ("chatbot", "kasir", "toko"), penanda perintah build sungguhan.
+GENERIC_BUILD_TOKENS = (
+    BUILD_VERBS
+    | {noun for noun in BUILD_NOUNS if " " not in noun and "-" not in noun}
+    | FILLER_WORDS
+)
+CAPABILITY_PATTERNS = (
+    r"\b(?:kamu|anda|kau|kalian|aogx|aogi)\b[^.?!]{0,60}\b(?:bisa|dapat|mampu|bs)\b",
+    r"\b(?:apakah|apa|bisakah|dapatkah|bolehkah)\b[^?]{0,80}\b(?:bisa|dapat|mampu|buat|bikin|membuat|membangun)\b",
+    r"^(?:bisa|bisakah|dapat|dapatkah)\b[^?]{0,80}\b(?:buat|bikin|membuat|membangun)\b",
+    r"\b(?:bisa|dapat)\s+(?:nggak|ngga|enggak|gak|ga|tidak|tak)\b",
+    r"\b(?:can|could|are)\s+you\b[^?]{0,60}\b(?:build|make|create|help)\b",
+)
 
 SYSTEM_PROMPT = """
 You are AOGI.Build, a helpful AI assistant. Reply naturally like a normal chat assistant in the user's language.
@@ -92,22 +199,46 @@ def _contains_word(text: str, word: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text) is not None
 
 
+def is_capability_question(text: str) -> bool:
+    """True untuk pertanyaan kemampuan, mis. "kamu bisa buat aplikasi nggak?"."""
+    lowered = " ".join((text or "").strip().lower().split())
+    if not lowered:
+        return False
+    return any(re.search(pattern, lowered) for pattern in CAPABILITY_PATTERNS)
+
+
+def _build_subject(text: str) -> list[str]:
+    """Kata objek spesifik di luar kata kerja/nama build dan kata pengisi."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return [word for word in words if len(word) > 2 and word not in GENERIC_BUILD_TOKENS]
+
+
+def _starts_with_question(lowered: str) -> bool:
+    return any(lowered.startswith(prefix) for prefix in QUESTION_PREFIXES)
+
+
 def is_build_request(text: str) -> bool:
-    lowered = text.strip().lower()
+    lowered = " ".join(text.strip().lower().split())
     if not lowered:
         return False
     first = lowered.split(maxsplit=1)[0]
     if first in TARGET_PREFIXES:
-        return True
+        return True  # prefix target eksplisit: /react buatkan … selalu build
+    if _starts_with_question(lowered):
+        return False  # "bagaimana cara membuat aplikasi?", "apa itu dashboard?"
 
     has_verb = any(_contains_word(lowered, verb) for verb in BUILD_VERBS)
     has_noun = any(_contains_word(lowered, noun) for noun in BUILD_NOUNS)
-    if has_verb and has_noun:
-        return True
-
-    if any(phrase in lowered for phrase in QUESTION_PHRASES):
+    desire = any(phrase in lowered for phrase in DESIRE_PHRASES)
+    if not (has_verb and has_noun) and not (has_noun and desire):
         return False
-    return has_noun and any(phrase in lowered for phrase in DESIRE_PHRASES)
+
+    # "kamu bisa buat aplikasi nggak?" / "bisa buat aplikasi?" — pertanyaan
+    # kemampuan tanpa objek spesifik: jawab sebagai chat, jangan langsung build.
+    # Bila ada objek spesifik ("bisa buatkan aplikasi chatbot?") tetap build.
+    if is_capability_question(lowered) and not _build_subject(lowered):
+        return False
+    return True
 
 
 def _deterministic_reply(text: str) -> str:
@@ -116,6 +247,13 @@ def _deterministic_reply(text: str) -> str:
         return "Halo! Ada yang bisa saya bantu? Kita bisa ngobrol biasa, atau kamu bisa meminta saya membuat aplikasi."
     if any(phrase in lowered for phrase in ("terima kasih", "makasih", "thanks", "thank you")):
         return "Sama-sama! Kalau ada yang perlu dibantu, tinggal bilang saja."
+    if is_capability_question(lowered):
+        return (
+            "Bisa! Saya bisa menyiapkan aplikasi web (HTML/CSS/JS), dashboard, API, sampai proyek "
+            "Streamlit atau React. Ceritakan aplikasi yang kamu inginkan — misalnya "
+            "\"buatkan aplikasi absensi karyawan\" — nanti saya tanya format, stack, dan fiturnya "
+            "lewat kartu dulu sebelum mulai build."
+        )
     if any(phrase in lowered for phrase in ("bisa apa", "help", "bantuan", "capabilities")):
         return (
             "Saya bisa mengobrol dan membantu menyiapkan aplikasi. Coba tulis instruksi seperti "

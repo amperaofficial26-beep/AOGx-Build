@@ -18,6 +18,44 @@ def test_does_not_treat_normal_chat_as_build_request():
     assert not chat.is_build_request("Buatkan cerita pendek")
 
 
+def test_capability_question_is_chat_not_build():
+    """Bug: "kamu bisa buat aplikasi nggak?" langsung memicu build.
+
+    Pertanyaan kemampuan tanpa objek spesifik harus dijawab sebagai chat; dulu
+    kata kerja "buat" + kata "aplikasi" sudah cukup untuk memicu build, jadi
+    aplikasi langsung dibuat dengan nama dari sisa kalimat ("Nggak").
+    """
+    for text in (
+        "kamu bisa buat aplikasi nggak",
+        "kamu bisa buat aplikasi nggak?",
+        "bisa buat aplikasi?",
+        "apakah kamu bisa membuat aplikasi?",
+        "kamu bisa apa saja",
+    ):
+        assert chat.is_capability_question(text), text
+        assert not chat.is_build_request(text), text
+
+    # Permintaan dengan objek spesifik tetap dianggap build.
+    for text in (
+        "bisa buatkan aplikasi chatbot?",
+        "bisa nggak bikin landing page?",
+        "buatkan saya aplikasi chatbot",
+        "/react buatkan aplikasi kasir",
+    ):
+        assert chat.is_build_request(text), text
+
+
+def test_capability_question_reply_offers_help(monkeypatch):
+    class MissingProviderManager:
+        def complete(self, capability, messages, **kwargs):
+            raise NoProviderConfigured("missing")
+
+    monkeypatch.setattr(chat, "provider_manager", MissingProviderManager())
+    reply = chat.generate_chat_reply([{"role": "user", "content": "kamu bisa buat aplikasi nggak?"}])
+    assert "Bisa!" in reply
+    assert "buatkan aplikasi" in reply
+
+
 def test_generate_chat_reply_uses_chat_provider(monkeypatch):
     class FakeProviderManager:
         def complete(self, capability, messages, **kwargs):

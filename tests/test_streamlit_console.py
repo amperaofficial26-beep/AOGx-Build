@@ -34,6 +34,24 @@ def test_normal_chat_does_not_create_project():
     assert [m["role"] for m in app.session_state["aogi_messages"]] == ["user", "assistant"]
 
 
+def test_capability_question_is_answered_as_chat_not_build():
+    """Bug: "kamu bisa buat aplikasi nggak?" langsung membangun aplikasi.
+
+    Pertanyaan kemampuan harus dijawab sebagai chat biasa: tidak ada proyek
+    baru, tidak ada kartu build, dan balasan menjelaskan bahwa build bisa
+    diminta dengan menyebut aplikasi yang diinginkan.
+    """
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    before = len(list_projects())
+    app.session_state["aogx_composer"] = submission("kamu bisa buat aplikasi nggak?")
+    app.run()
+    assert not app.exception
+    assert len(list_projects()) == before
+    last = app.session_state["aogi_messages"][-1]
+    assert last["role"] == "assistant"
+    assert "Bisa!" in last["content"]
+
+
 def test_chat_mode_and_attachment_context():
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
     before = len(list_projects())
@@ -508,6 +526,13 @@ def test_derive_project_name_cases():
     assert derive_project_name("Buat website profil sekolah") == "Profil Sekolah"
     assert derive_project_name("buatkan saya aplikasi toko online dengan login") == "Toko Online Login"
     assert derive_project_name("") == "Aplikasi Saya"
+    # Nama harus berupa nama aplikasi, bukan instruksi/perintah yang ditempel.
+    assert derive_project_name("buatkan saya aplikasi chatbot") == "Chatbot"
+    assert derive_project_name("/react buatkan aplikasi kasir") == "Kasir"
+    assert derive_project_name("buatkan dashboard keuangan dengan SQLite") == "Dashboard Keuangan SQLite"
+    # Kata pengisi/pertanyaan tidak boleh jadi nama (dulu menjadi "Nggak").
+    assert derive_project_name("bisa buat aplikasi nggak") == "Aplikasi Saya"
+    assert derive_project_name("kamu bisa buat aplikasi nggak?") == "Aplikasi Saya"
 
 
 def test_progress_step_counter_texts_are_removed():
