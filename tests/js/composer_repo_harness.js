@@ -126,11 +126,14 @@ async function main() {
   // 6. Ikon tautan → panel layanan → action connect.
   $("link").click();
   check("panel tautan terbuka", $("linkPanel").classList.contains("open"));
+  check("panel tautan berjudul Connections", $("linkPanel").textContent.includes("Connections"));
+  check("toggle GitHub menyala saat akun GitHub terhubung", $("ghConnect").classList.contains("on"));
+  check("toggle GitLab mati saat akun GitHub terhubung", !$("glConnect").classList.contains("on"));
   $("ghConnect").click();
   values = componentValues();
   check(
-    "klik GitHub mengirim action connect",
-    values.some((v) => v.action === "connect" && v.host === "github"),
+    "klik toggle GitHub mengirim action authorize",
+    values.some((v) => v.action === "authorize" && v.host === "github"),
     JSON.stringify(values),
   );
 
@@ -138,8 +141,8 @@ async function main() {
   $("glConnect").click();
   values = componentValues();
   check(
-    "klik GitLab mengirim action connect gitlab",
-    values.some((v) => v.action === "connect" && v.host === "gitlab"),
+    "klik toggle GitLab mengirim action authorize gitlab",
+    values.some((v) => v.action === "authorize" && v.host === "gitlab"),
     JSON.stringify(values),
   );
 
