@@ -106,6 +106,28 @@ Batasan Streamlit Community Cloud:
 - Jangan expose aplikasi publik tanpa autentikasi karena API key provider disimpan di backend.
 - Untuk penggunaan produksi, deploy FastAPI sebagai web service dengan persistent disk.
 
+### Menautkan repositori GitHub / GitLab
+
+Di samping ikon pengaturan pada kolom chat ada **ikon tautan**. Alurnya:
+
+1. Klik ikon tautan → pilih **GitHub** atau **GitLab** → dialog token terbuka.
+2. Buat personal access token:
+   - GitHub: **Settings → Developer settings → Personal access tokens → Tokens (classic)**, centang scope `repo`.
+   - GitLab: **Preferences → Access tokens**, centang `api` (atau `read_repository` + `write_repository`).
+3. Tempel token, tekan **Simpan & uji koneksi**. Token hanya disimpan di memori sesi, tidak ditulis ke disk, dan tidak pernah dikirim ke model AI.
+4. Setelah terhubung, di atas kolom chat muncul pemilih **repo** dan **branch sumber**. Begitu build dimulai, AOGI membuat branch kerja baru (`aogi/<nama-aplikasi>-<bulan><tanggal>-<jam><menit>`) dari branch yang dipilih dan menampilkannya di tempat pemilih branch.
+
+Untuk deployment (mis. Streamlit Community Cloud), simpan token di **Streamlit Secrets** supaya tidak perlu menempel ulang setiap sesi:
+
+```toml
+GITHUB_TOKEN = "ghp_…"
+# atau
+GITLAB_TOKEN = "glpat-…"
+GITLAB_URL = "https://gitlab.com"   # opsional, untuk GitLab self-hosted
+```
+
+Kalau koneksi gagal, pesan galat menyebutkan penyebabnya (token ditolak/izin kurang, kuota API habis, repo atau branch tidak ditemukan) tanpa menampilkan isi token. Pembuatan branch yang gagal tidak menggagalkan build — aplikasi tetap dibangun dan branch bisa dibuat manual.
+
 ### Konfigurasi provider
 
 1. Buka **Providers**.

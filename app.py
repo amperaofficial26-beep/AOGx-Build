@@ -51,6 +51,14 @@ from aogx_build.live_log import (
     render_log_html,
 )
 from aogx_build.live_log import load_css as load_live_log_css
+from aogx_build.repo_panel import (
+    REPO_DIALOG_KEY,
+    create_project_branch,
+    handle_repo_action,
+    repo_composer_props,
+    repo_connect_dialog,
+    repo_state,
+)
 from aogx_build.schemas import ProjectCreate
 from aogx_build.sidebar import render_sidebar
 from aogx_build.streamlit_config import apply_streamlit_secrets
@@ -753,6 +761,14 @@ def _launch_build(instruction: str, target: str, *, unreadable: bool = False, tr
         return
     st.session_state["aogi_active_project_id"] = project["id"]
     st.session_state.setdefault("aogi_tracked_projects", set()).add(project["id"])
+    repo_line = ""
+    branch = create_project_branch(project)
+    if branch:
+        repo_state_ref = repo_state()
+        repo_line = (
+            f"Repo: **{repo_state_ref.get('repo')}** · branch baru: `{branch}` "
+            f"(dari `{repo_state_ref.get('base_branch') or 'main'}`)\n"
+        )
     coding_route = (st.session_state.get("aogi_secrets_summary") or {}).get("capabilities", {}).get("coding")
     model_line = f"Model AI: **{coding_route}**\n" if coding_route else "Model AI: belum ada (template deterministik)\n"
     append_message(
@@ -762,6 +778,7 @@ def _launch_build(instruction: str, target: str, *, unreadable: bool = False, tr
         f"{model_line}"
         + ("Catatan: lampiran gambar atau file nonteks belum dapat dibaca oleh backend.\n" if unreadable else "")
         + ("Catatan: isi lampiran teks dibatasi hingga 20.000 karakter total.\n" if truncated else "")
+        + repo_line
         + f"Project ID: `{project['id']}`\n\n"
         "Progres akan diperbarui otomatis di bawah.",
     )
@@ -1115,7 +1132,13 @@ def main() -> None:
 
     # Kolom chat input digambar lebih dulu: fase thinking di bawah ini memblokir
     # run lalu `st.rerun()`, jadi komponen input harus sudah dikirim ke browser.
-    submission = composer(key="aogx_composer", show_pills=not st.session_state["aogi_messages"])
+    if st.session_state.get(REPO_DIALOG_KEY):
+        repo_connect_dialog()
+    submission = composer(
+        key="aogx_composer",
+        show_pills=not st.session_state["aogi_messages"],
+        **repo_composer_props(),
+    )
 
     # Dock mengambang: fase thinking lalu kartu interaksi — keduanya di atas
     # kolom chat input (fixed), bukan pesan di dalam kolom chat.
@@ -1132,7 +1155,9 @@ def main() -> None:
 
     if isinstance(submission, dict) and submission.get("id") != st.session_state.get("aogx_last_submission"):
         st.session_state["aogx_last_submission"] = submission.get("id")
-        if isinstance(submission.get("card"), dict):
+        if submission.get("action"):
+            handle_repo_action(submission)
+        elif isinstance(submission.get("card"), dict):
             handle_card_response(dict(submission["card"]))
         else:
             attachments = decode_attachments(submission.get("files"))

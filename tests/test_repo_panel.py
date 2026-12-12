@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import streamlit.components.v1 as components
+from streamlit.testing.v1 import AppTest
+
+from aogx_build import repos
+
+ROOT = Path(__file__).resolve().parents[1]
+
+CONNECTED_STATE = {
+    "host": "github",
+    "token": "ghp_rahasia1234",
+    "login": "ampera",
+    "base_url": repos.GITHUB_API,
+    "repos": [
+        {"value": "ampera/kasir", "default_branch": "main", "private": "tidak"},
+        {"value": "ampera/kalkulator", "default_branch": "dev", "private": "tidak"},
+    ],
+    "repo": "",
+    "branches": [],
+    "base_branch": "",
+    "new_branch": "",
+    "note": "",
+}
+
+
+def _panel_script(body: str) -> str:
+    return (
+        "import streamlit as st\n"
+        "from aogx_build import repos\n"
+        "from aogx_build.repo_panel import create_project_branch, repo_composer_props, handle_repo_action\n"
+        "if not st.session_state.get('_ran'):\n"
+        "    st.session_state['_ran'] = True\n"
+        f"{body}\n"
+    )
+
+
+def test_create_project_branch_sets_new_branch(monkeypatch):
+    calls: list[dict] = []
+
+    def fake_create(host, token, repo, branch, *, source, base_url=None):
+        calls.append({"host": host, "repo": repo, "branch": branch, "source": source})
+        return {"repo": repo, "branch": branch, "source": source}
+
+    monkeypatch.setattr(repos, "create_branch", fake_create)
+    app = AppTest.from_string(
+        _panel_script(
+            "st.session_state['out'] = create_project_branch({'name': 'Kalkulator'})\n"
+            "st.session_state['props'] = repo_composer_props()\n"
+        ),
+        default_timeout=30,
+    )
+    app.session_state["aogi_repo"] = {**CONNECTED_STATE, "repo": "ampera/kalkulator", "base_branch": "dev"}
+
+    app.run()
+
+    assert not app.exception
+    branch = app.session_state["out"]
+    assert branch.startswith("aogi/kalkulator-")
+    assert calls == [
+        {"host": "github", "repo": "ampera/kalkulator", "branch": branch, "source": "dev"}
+    ]
+    assert app.session_state["aogi_repo"]["new_branch"] == branch
+    # Composer menerima branch baru supaya bisa menampilkannya di atas kolom input.
+    assert app.session_state["props"]["new_branch"] == branch
+    assert "Branch baru" in app.session_state["aogi_repo"]["note"]
+
+
+def test_create_project_branch_failure_does_not_stop_build(monkeypatch):
+    def fake_create(*args, **kwargs):
+        raise repos.RepoError("GitHub menolak token ini (401).")
+
+    monkeypatch.setattr(repos, "create_branch", fake_create)
+    app = AppTest.from_string(
+        _panel_script("st.session_state['out'] = create_project_branch({'name': 'Kasir'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_repo"] = {**CONNECTED_STATE, "repo": "ampera/kasir", "base_branch": "main"}
+
+    app.run()
+
+    assert not app.exception
+    assert app.session_state["out"] == ""
+    assert "Branch baru gagal dibuat" in app.session_state["aogi_repo"]["note"]
+    assert "401" in app.session_state["aogi_repo"]["note"]
+
+
+def test_create_project_branch_skipped_without_selected_repo(monkeypatch):
+    def fake_create(*args, **kwargs):  # pragma: no cover - tidak boleh dipanggil
+        raise AssertionError("create_branch tidak boleh dipanggil tanpa repo terpilih")
+
+    monkeypatch.setattr(repos, "create_branch", fake_create)
+    app = AppTest.from_string(
+        _panel_script("st.session_state['out'] = create_project_branch({'name': 'Kasir'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_repo"] = dict(CONNECTED_STATE)
+
+    app.run()
+
+    assert not app.exception
+    assert app.session_state["out"] == ""
+
+
+def test_repo_props_stay_empty_before_account_connected():
+    app = AppTest.from_string(
+        _panel_script("st.session_state['props'] = repo_composer_props()\n"),
+        default_timeout=30,
+    )
+
+    app.run()
+
+    props = app.session_state["props"]
+    assert props["repo_connected"] is False
+    assert props["repo_options"] == []
+    assert props["branch_options"] == []
+    assert props["new_branch"] == ""
+
+
+def test_pick_repo_loads_branches_and_default_branch(monkeypatch):
+    def fake_branches(host, token, repo, *, base_url=None, limit=100):
+        return ["main", "dev", "fitur-x"]
+
+    monkeypatch.setattr(repos, "list_branches", fake_branches)
+    # st.rerun diganti no-op: pipa rerun Streamlit sudah diuji di tes lain.
+    monkeypatch.setattr("streamlit.rerun", lambda *args, **kwargs: None)
+    app = AppTest.from_string(
+        _panel_script("handle_repo_action({'action': 'pick_repo', 'repo': 'ampera/kalkulator'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_repo"] = dict(CONNECTED_STATE)
+
+    app.run()
+
+    assert not app.exception
+    state = app.session_state["aogi_repo"]
+    assert state["repo"] == "ampera/kalkulator"
+    assert state["base_branch"] == "dev"  # default branch repo yang dipilih
+    assert state["branches"] == ["dev", "main", "fitur-x"]
+
+
+def test_pick_branch_records_source_branch(monkeypatch):
+    monkeypatch.setattr("streamlit.rerun", lambda *args, **kwargs: None)
+    app = AppTest.from_string(
+        _panel_script("handle_repo_action({'action': 'pick_branch', 'branch': 'fitur-x'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_repo"] = {**CONNECTED_STATE, "repo": "ampera/kasir", "branches": ["main", "fitur-x"], "base_branch": "main"}
+
+    app.run()
+
+    assert app.session_state["aogi_repo"]["base_branch"] == "fitur-x"
+    assert "build dimulai" in app.session_state["aogi_repo"]["note"]
+
+
+def test_connect_action_opens_dialog_for_chosen_host(monkeypatch):
+    monkeypatch.setattr("streamlit.rerun", lambda *args, **kwargs: None)
+    app = AppTest.from_string(
+        _panel_script("handle_repo_action({'action': 'connect', 'host': 'gitlab'})\n"),
+        default_timeout=30,
+    )
+
+    app.run()
+
+    assert not app.exception
+    assert app.session_state["aogi_repo_dialog"] is True
+    assert app.session_state["aogi_repo"]["host"] == "gitlab"
+
+
+def test_disconnect_action_clears_token(monkeypatch):
+    monkeypatch.setattr("streamlit.rerun", lambda *args, **kwargs: None)
+    app = AppTest.from_string(
+        _panel_script("handle_repo_action({'action': 'disconnect'})\n"),
+        default_timeout=30,
+    )
+    app.session_state["aogi_repo"] = dict(CONNECTED_STATE)
+
+    app.run()
+
+    state = app.session_state["aogi_repo"]
+    assert state["token"] == "" and state["login"] == ""
+    assert state["repos"] == []
+
+
+def test_composer_receives_repo_props_when_connected(monkeypatch):
+    """Setelah akun terhubung, komposer harus menerima daftar repo + branch."""
+    captured: dict[str, object] = {}
+    original = components.declare_component
+
+    def spy(name: str, path: str | None = None, **kwargs: object) -> object:
+        func = original(name, path=path, **kwargs)
+
+        def wrapper(*args: object, **kwargs2: object) -> object:
+            captured.update(kwargs2)
+            return func(*args, **kwargs2)
+
+        return wrapper
+
+    monkeypatch.setattr(components, "declare_component", spy)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30)
+    app.session_state["aogi_repo"] = {
+        **CONNECTED_STATE,
+        "repo": "ampera/kalkulator",
+        "branches": ["dev", "main"],
+        "base_branch": "dev",
+        "new_branch": "aogi/kalkulator-1210-1445",
+    }
+    app.run()
+
+    assert not app.exception
+    assert captured["repo_connected"] is True
+    assert captured["repo_options"] == ["ampera/kasir", "ampera/kalkulator"]
+    assert captured["repo_selected"] == "ampera/kalkulator"
+    assert captured["branch_options"] == ["dev", "main"]
+    assert captured["new_branch"] == "aogi/kalkulator-1210-1445"
+
+
+def test_composer_repo_action_is_routed_not_treated_as_message(monkeypatch):
+    """Aksi pemilih repo tidak boleh dikirim ke chat sebagai pesan pengguna."""
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+
+    app.session_state["aogx_composer"] = {"id": "repo-action-1", "action": "connect", "host": "github"}
+    app.run()
+
+    assert not app.exception
+    assert app.session_state["aogi_messages"] == []
+    assert app.session_state["aogi_repo_dialog"] is True
