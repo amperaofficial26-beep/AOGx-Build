@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import io
 import time
+import zipfile
 import uuid
 from html import escape
 from pathlib import Path
@@ -17,6 +19,7 @@ from aogx_build.api.routes import (
     get_project,
     health,
     list_projects,
+    project_bugs,
     project_file_content,
     project_files,
     project_tasks,
@@ -34,6 +37,8 @@ from aogx_build.chat_ui import (
     recommend_stack,
     resolve_target,
     alert_html,
+    bugs_markdown,
+    findings_html,
     run_guide_text,
     stack_label_reason,
     write_panel_html,
@@ -49,6 +54,7 @@ from aogx_build.live_log import load_css as load_live_log_css
 from aogx_build.schemas import ProjectCreate
 from aogx_build.sidebar import render_sidebar
 from aogx_build.streamlit_config import apply_streamlit_secrets
+from aogx_build.utils import slugify
 
 st.set_page_config(
     page_title="AOGI.Build",
@@ -237,6 +243,59 @@ def _project_zip_bytes(project_id: str, files: list[dict[str, Any]]) -> bytes | 
     return data
 
 
+def render_findings(project_id: str, *, key: str) -> None:
+    """Daftar temuan terbuka di bawah log + unduhan laporan dan hasil build.
+
+    Ditampilkan juga saat run berakhir `needs_attention`, supaya temuan bisa
+    diperiksa dan diperbaiki tanpa harus membuka halaman lain.
+    """
+    try:
+        bugs = [bug for bug in project_bugs(project_id) if str(bug.get("status") or "open") == "open"]
+    except Exception:  # noqa: BLE001 - proyek bisa hilang di tengah jalan
+        return
+    if not bugs:
+        return
+    st.markdown(findings_html(bugs), unsafe_allow_html=True)
+    try:
+        project_name = str(get_project(project_id).get("name") or "Proyek")
+    except Exception:  # noqa: BLE001
+        project_name = "Proyek"
+    report = bugs_markdown(project_name, bugs).encode("utf-8")
+    columns = st.columns(2)
+    with columns[0]:
+        st.download_button(
+            "⬇ BUG_REPORT.md",
+            data=report,
+            file_name="BUG_REPORT.md",
+            mime="text/markdown",
+            key=f"{key}-bugs",
+            help="Daftar temuan terbuka dalam format Markdown",
+        )
+    with columns[1]:
+        try:
+            files = project_files(project_id)
+        except Exception:  # noqa: BLE001
+            files = []
+        if files:
+            zip_data = _project_zip_bytes(project_id, files)
+        else:
+            # Tetap sediakan tombolnya supaya pasangan unduhan selalu ada;
+            # arsip kosong lebih jujur daripada tombol yang tiba-tiba hilang.
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w"):
+                pass
+            zip_data = buffer.getvalue()
+        if zip_data is not None:
+            st.download_button(
+                "⬇ File hasil build (ZIP)",
+                data=zip_data,
+                file_name=f"{slugify(project_name)}-source.zip",
+                mime="application/zip",
+                key=f"{key}-zip",
+                help="Semua berkas workspace hasil build",
+            )
+
+
 def render_download_panel(project_id: str) -> None:
     """Banner 'Pondasi aplikasi sudah jadi' + daftar file yang siap diunduh."""
     st.success("Pondasi aplikasi sudah jadi.")
@@ -327,6 +386,8 @@ def render_messages() -> None:
             if message.get("log_html"):
                 with st.expander("Log build", expanded=False):
                     st.markdown(message["log_html"], unsafe_allow_html=True)
+            if message.get("findings") and message.get("project_id"):
+                render_findings(str(message["project_id"]), key=f"msg-{mid}")
             for attachment in message.get("attachments", []):
                 if attachment.get("image"):
                     st.image(attachment["data"], caption=attachment["name"], width=240)
@@ -476,6 +537,7 @@ def render_live_status(project_id: str) -> None:
             if project["status"] == "ready_for_release":
                 render_download_panel(project_id)
             else:
+                render_findings(project_id, key=f"live-{project_id}")
                 st.markdown(
                     alert_html(
                         f"Run berakhir: {status_label(project['status'])}",
@@ -1041,6 +1103,7 @@ def main() -> None:
                 project_status_text(project_id),
                 log_html=render_log_html(project_id),
                 download=ready,
+                findings=not ready,
                 project_id=project_id,
             )
             if ready:

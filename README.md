@@ -138,6 +138,8 @@ AOGI tidak menjalankan, membangun, atau menyalakan aplikasi hasil build — tida
 9. Analisis ulang dan review diulang sesuai iteration budget sampai quality gate terpenuhi.
 10. Release Manager mengevaluasi quality gate dan membuat README, deployment guide, analysis report, bug report, serta release report.
 
+Temuan terbuka juga tampil langsung di bawah log build di halaman chat — blocking di atas, lengkap dengan severity, berkas:baris, dan penjelasan singkat. Tepat di bawahnya ada tombol unduh `BUG_REPORT.md` dan ZIP berkas hasil build, jadi temuan bisa diperiksa dan diperbaiki langsung dari chat.
+
 Proses berhenti dengan status `needs_attention`, `budget_exceeded`, `failed`, `cancelled`, atau `stopped` bila quality gate belum terpenuhi. AOGI tidak mengklaim aplikasi sempurna atau bebas bug, dan tidak pernah mengklaim aplikasi sudah dijalankan — verifikasi runtime tetap tanggung jawab pengguna.
 
 ## API utama

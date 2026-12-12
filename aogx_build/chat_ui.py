@@ -45,6 +45,112 @@ def write_panel_html(path: str, lines: list[str]) -> tuple[str, float] | None:
     return html, duration
 
 
+BLOCKING_SEVERITIES = {"critical", "high"}
+SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+SEVERITY_LABELS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
+
+
+def is_blocking(bug: dict[str, Any]) -> bool:
+    return str(bug.get("severity") or "").lower() in BLOCKING_SEVERITIES
+
+
+def sort_findings(bugs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Temuan blocking lebih dulu, lalu berdasarkan tingkat keparahan."""
+    return sorted(
+        bugs,
+        key=lambda bug: (
+            0 if is_blocking(bug) else 1,
+            SEVERITY_ORDER.get(str(bug.get("severity") or "").lower(), 9),
+            str(bug.get("created_at") or ""),
+        ),
+    )
+
+
+def findings_html(bugs: list[dict[str, Any]], *, limit: int = 12) -> str:
+    """Daftar temuan ringkas: status blocking, judul, berkas, penjelasan singkat."""
+    if not bugs:
+        return ""
+    ordered = sort_findings([bug for bug in bugs if str(bug.get("status") or "open") == "open"])
+    if not ordered:
+        return ""
+    blocking = sum(1 for bug in ordered if is_blocking(bug))
+    rows = []
+    for bug in ordered[:limit]:
+        severity = str(bug.get("severity") or "medium").lower()
+        kind = "blocking" if is_blocking(bug) else "note"
+        title = " ".join(str(bug.get("title") or "Temuan").split())
+        path = str(bug.get("file_path") or "").strip()
+        line = bug.get("line_number")
+        location = f"{path}:{line}" if path and line else path
+        detail = " ".join(str(bug.get("description") or "").split())
+        if len(detail) > 180:
+            detail = detail[:177].rstrip() + "…"
+        rows.append(
+            f'<div class="aogi-finding aogi-finding--{kind}">'
+            f'<span class="aogi-finding-badge">{escape("Blocking" if kind == "blocking" else "Non-blocking")}</span>'
+            f'<span class="aogi-finding-sev">{escape(SEVERITY_LABELS.get(severity, severity.title()))}</span>'
+            f'<span class="aogi-finding-title">{escape(title)}</span>'
+            f'<span class="aogi-finding-file">{escape(location) if location else "—"}</span>'
+            f'<span class="aogi-finding-desc">{escape(detail) if detail else "—"}</span>'
+            f"</div>"
+        )
+    more = len(ordered) - limit
+    footer = f'<div class="aogi-finding-more">+{more} temuan lain ada di BUG_REPORT.md</div>' if more > 0 else ""
+    return (
+        '<div class="aogi-findings">'
+        f'<div class="aogi-findings-head">Temuan terbuka · {len(ordered)}'
+        f'<span class="aogi-findings-sub">{blocking} blocking</span></div>'
+        + "".join(rows)
+        + footer
+        + "</div>"
+    )
+
+
+def bugs_markdown(project_name: str, bugs: list[dict[str, Any]]) -> str:
+    """BUG_REPORT.md yang selalu bisa diunduh, walau release belum pernah jalan."""
+    ordered = sort_findings([bug for bug in bugs if str(bug.get("status") or "open") == "open"])
+    blocking = [bug for bug in ordered if is_blocking(bug)]
+    lines = [
+        f"# BUG_REPORT — {project_name}",
+        "",
+        f"Total temuan terbuka: **{len(ordered)}** · blocking: **{len(blocking)}**",
+        "",
+    ]
+    if not ordered:
+        lines.append("Tidak ada temuan terbuka.")
+    else:
+        lines.extend(
+            [
+                "| # | Tingkat | Blocking | Berkas | Judul |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for index, bug in enumerate(ordered, start=1):
+            location = str(bug.get("file_path") or "—")
+            if bug.get("line_number"):
+                location = f"{location}:{bug['line_number']}"
+            title = " ".join(str(bug.get("title") or "").split()).replace("|", "\|")
+            lines.append(
+                f"| {index} | {SEVERITY_LABELS.get(str(bug.get('severity') or '').lower(), bug.get('severity'))} "
+                f"| {'ya' if is_blocking(bug) else 'tidak'} | {location} | {title} |"
+            )
+        lines.append("")
+        for index, bug in enumerate(ordered, start=1):
+            detail = " ".join(str(bug.get("description") or "").split()) or "—"
+            fix = " ".join(str(bug.get("solution") or "").split())
+            lines.extend([f"## {index}. {bug.get('title') or 'Temuan'}", "", detail, ""])
+            if fix:
+                lines.extend([f"**Saran perbaikan:** {fix}", ""])
+    lines.extend(
+        [
+            "---",
+            "",
+            "AOGI.Build tidak menjalankan aplikasi hasil build; verifikasi runtime manual tetap diperlukan.",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
 def alert_html(text: str, *, kind: str = "warning", label: str | None = None) -> str:
     """Notifikasi ringkas (chip) untuk status run — bukan kotak besar.
 
