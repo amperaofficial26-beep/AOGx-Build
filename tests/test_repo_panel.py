@@ -274,7 +274,7 @@ def test_start_oauth_stores_state_pkce_and_url(monkeypatch):
     assert "code_challenge_method=S256" in url
     assert f"state={app.session_state['aogi_oauth_state']}" in url
     assert app.session_state["aogi_oauth_host"] == "github"
-    assert app.session_state["aogi_oauth_autostart"] is True
+    assert "aogi_oauth_autostart" not in app.session_state
     assert app.session_state["aogi_oauth_verifier"]
 
 
@@ -353,7 +353,7 @@ def test_complete_oauth_rejects_state_mismatch(monkeypatch):
 def test_complete_oauth_handles_user_cancel(monkeypatch):
     monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
     app = AppTest.from_string(
-        _oauth_script("st.session_state['ok'] = complete_oauth({'error': 'access_denied', 'error_description': 'User denied'})\n"),
+        _oauth_script("st.session_state['ok'] = complete_oauth({'error': 'access_denied', 'error_description': 'User denied', 'state': 'st-1'})\n"),
         default_timeout=30,
     )
     app.session_state["aogi_oauth_state"] = "st-1"
@@ -414,3 +414,84 @@ def test_authorize_action_starts_oauth_when_configured(monkeypatch):
     assert not app.exception
     assert str(app.session_state["aogi_oauth_url"]).startswith("https://github.com/login/oauth/authorize?")
     assert "aogi_repo_dialog" not in app.session_state
+
+
+def test_oauth_action_keeps_same_composer_without_redirect_iframe(monkeypatch):
+    """Toggle must not insert a zero-height iframe or remove/remount the input."""
+    import json
+
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    before = app.get("component_instance")[0].proto.id
+    app.session_state["aogx_composer"] = {"id": "auth-1", "action": "authorize", "host": "gitlab"}
+    app.run()
+    assert not app.exception
+    assert len(app.get("component_instance")) == 1
+    component = app.get("component_instance")[0].proto
+    assert component.id == before
+    assert not app.get("iframe")
+    args = json.loads(component.json_args)
+    assert args["oauth_url"].startswith("https://gitlab.com/oauth/authorize?")
+    assert args["oauth_state"] == app.session_state["aogi_oauth_state"]
+    assert "sec-gitlab" not in component.json_args
+    assert app.session_state["aogi_oauth_verifier"] not in component.json_args
+    assert not app.session_state["aogi_messages"]
+
+
+def test_popup_callback_new_session_is_relayed_not_exchanged(monkeypatch):
+    import json
+
+    monkeypatch.setattr("aogx_build.oauth.exchange_code", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Must relay")))
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30)
+    app.query_params.update({"code": "fake-code", "state": "original-state"})
+    app.run()
+    assert not app.exception
+    args = json.loads(app.get("component_instance")[0].proto.json_args)
+    assert args["oauth_callback"] == {"code": "fake-code", "state": "original-state"}
+    assert not app.session_state["aogi_repo"]["token"]
+
+
+def test_popup_callback_action_completes_in_original_session(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    exchanges = []
+    monkeypatch.setattr("aogx_build.oauth.exchange_code", lambda *a, **k: exchanges.append(k) or "oauth-token")
+    monkeypatch.setattr(repos, "verify", lambda *a, **k: {"login": "ampera"})
+    monkeypatch.setattr(repos, "list_repositories", lambda *a, **k: [])
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogx_composer"] = {"id": "start-1", "action": "authorize", "host": "gitlab"}
+    app.run()
+    state = app.session_state["aogi_oauth_state"]
+    verifier = app.session_state["aogi_oauth_verifier"]
+    app.session_state["aogx_composer"] = {"id": "cb-1", "action": "oauth_callback", "params": {"code": "fake-code", "state": state}}
+    app.run()
+    assert not app.exception
+    assert app.session_state["aogi_repo"]["login"] == "ampera"
+    assert exchanges[0]["code_verifier"] == verifier
+    assert "aogi_oauth_state" not in app.session_state
+    assert len(app.get("component_instance")) == 1
+    app.run()  # Duplicate component value must not re-exchange a one-use code.
+    assert len(exchanges) == 1
+
+
+def test_cancel_oauth_clears_attempt_and_keeps_composer(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    app.session_state["aogx_composer"] = {"id": "start", "action": "authorize", "host": "github"}
+    app.run()
+    app.session_state["aogx_composer"] = {"id": "cancel", "action": "cancel_oauth"}
+    app.run()
+    assert not app.exception
+    assert "aogi_oauth_state" not in app.session_state
+    assert "dibatalkan" in app.session_state["aogi_repo"]["note"]
+    assert len(app.get("component_instance")) == 1
+
+
+def test_foreign_error_cannot_cancel_legitimate_attempt(monkeypatch):
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    app = AppTest.from_string(_oauth_script(
+        "st.session_state['ok'] = complete_oauth({'error': 'access_denied', 'state': 'foreign'})\n"
+    )).run()
+    app.session_state["aogi_oauth_state"] = "legitimate"
+    app.run()
+    assert not app.session_state["ok"]
+    assert app.session_state["aogi_oauth_state"] == "legitimate"

@@ -52,12 +52,11 @@ from aogx_build.live_log import (
 )
 from aogx_build.live_log import load_css as load_live_log_css
 from aogx_build.repo_panel import (
-    OAUTH_HANDLED_KEY,
+    OAUTH_STATE_KEY,
     REPO_DIALOG_KEY,
     complete_oauth,
     create_project_branch,
     handle_repo_action,
-    render_auto_redirect,
     repo_composer_props,
     repo_connect_dialog,
     repo_state,
@@ -1098,13 +1097,16 @@ def main() -> None:
     ensure_session()
     if render_sidebar() != "agent":
         return  # Dashboard, Task, Support, dan Settings sengaja dikosongkan dulu
-    # Callback OAuth (?code=&state=) ditangani sekali per sesi, lalu query dibersihkan.
+    # A new OAuth tab has a different Streamlit session. Relay its callback to
+    # the opener composer, which still owns state/PKCE. Never exchange a code
+    # in a fresh unbound session or insert a zero-height redirect iframe here.
     query = dict(st.query_params)
+    oauth_callback = {}
     if query.get("code") or query.get("error"):
-        if not st.session_state.get(OAUTH_HANDLED_KEY):
-            st.session_state[OAUTH_HANDLED_KEY] = True
+        if st.session_state.get(OAUTH_STATE_KEY):
             complete_oauth(query)
-    render_auto_redirect()
+        else:
+            oauth_callback = {k: query[k] for k in ("code", "state", "error", "error_description") if k in query}
     if st.session_state["aogi_messages"]:
         render_messages()
     elif (
@@ -1142,13 +1144,17 @@ def main() -> None:
 
     # Kolom chat input digambar lebih dulu: fase thinking di bawah ini memblokir
     # run lalu `st.rerun()`, jadi komponen input harus sudah dikirim ke browser.
-    if st.session_state.get(REPO_DIALOG_KEY):
-        repo_connect_dialog()
     submission = composer(
         key="aogx_composer",
         show_pills=not st.session_state["aogi_messages"],
+        oauth_callback=oauth_callback,
         **repo_composer_props(),
     )
+
+    # Composer is always emitted before optional UI so dialogs cannot prevent
+    # its render and OAuth never changes its delta position.
+    if st.session_state.get(REPO_DIALOG_KEY):
+        repo_connect_dialog()
 
     # Dock mengambang: fase thinking lalu kartu interaksi — keduanya di atas
     # kolom chat input (fixed), bukan pesan di dalam kolom chat.

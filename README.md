@@ -111,9 +111,9 @@ Batasan Streamlit Community Cloud:
 Di samping ikon pengaturan pada kolom chat ada **ikon tautan**. Saat ditekan, kontrol **Connections** (logo SVG GitHub + toggle, lalu GitLab + toggle) muncul berurutan dari bawah pada satu baris toolbar yang sama, tanpa panel besar di atas input. Logo berukuran 19 px, kartu setinggi 34 px, dan toggle 28 × 16 px. Klik ikon lagi, tekan Escape, atau klik area pesan untuk menutup. Animasi dinonaktifkan jika sistem memakai *reduced motion*. Pada layar sempit, mikrofon disembunyikan sementara saat Connections terbuka agar tombol kirim tetap muat.
 
 **Alur normal (tanpa menempel token):**
-1. Nyalakan toggle **GitHub** atau **GitLab** → aplikasi mengarahkan ke halaman otorisasi resmi provider.
+1. Nyalakan toggle **GitHub** atau **GitLab** → tab baru disiapkan langsung dari klik pengguna, lalu diarahkan ke halaman otorisasi resmi provider. **Jangan tutup tab chat asal.** Jika pop-up diblokir, klik **Lanjutkan ke GitHub/GitLab** pada pemberitahuan yang terlihat di bawah input; tombol **Batalkan** menghapus percobaan OAuth.
 2. Setujui akses (GitHub: `repo read:user`; GitLab: `api read_user`).
-3. Provider mengembalikan `?code=…&state=…` ke aplikasi; kode ditukar menjadi access token di server memakai `client_secret`, lalu akun tersimpan di sesi. State dan PKCE (S256) diverifikasi lebih dulu.
+3. Provider mengembalikan `?code=…&state=…` ke tab otorisasi. Composer meneruskan callback lewat `postMessage` ke tab asal dengan pemeriksaan origin, jendela sumber, dan state. Kode ditukar di server **sesi asal** memakai `client_secret` dan PKCE S256; state diperiksa lagi di server. Tab OAuth ditutup setelah hasil diproses, akun dan daftar repo tampil di tab chat. Token, client secret, dan PKCE verifier tidak masuk ke props browser. Jika tab asal sudah tertutup atau opener diblokir browser/provider, aplikasi meminta pengguna mengulang alur, bukan menerima callback tanpa state.
 4. Matikan toggle yang aktif untuk memutus koneksi. Setelah terhubung, togglenya menyala dan di atas kolom chat muncul pemilih **repo** + **branch sumber**. Saat build dimulai, AOGI membuat branch kerja `aogi/<nama>-<mmdd-hhmm>` dan menampilkannya.
 
 **Yang perlu disiapkan sekali oleh pemilik aplikasi** (OAuth app harus terdaftar di provider):

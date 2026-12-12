@@ -28,16 +28,24 @@ function check(name, condition, detail) {
 
 async function main() {
   const sent = [];
+  const popups=[];
+  let blockPopup=false;
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => {
     if (!/Not implemented: navigation/.test(String(error))) console.log("jsdom:", String(error).slice(0, 200));
   });
 
   const dom = new JSDOM(html, {
+    url: "https://aogx-build.streamlit.app/component/test/index.html",
     runScripts: "dangerously",
     pretendToBeVisual: true,
     virtualConsole,
     beforeParse(window) {
+      window.open=()=>{
+        if(blockPopup)return null;
+        const popup={closed:false,location:{href:'about:blank'},document:{title:'',body:{textContent:''}},close(){this.closed=true},postMessage(message){this.lastMessage=message}};
+        popups.push(popup);return popup;
+      };
       window.postMessage = (message) => sent.push(message);
       window.ResizeObserver = class {
         observe() {}
@@ -179,6 +187,45 @@ async function main() {
   const css=doc.querySelector("style").textContent;
   check("animasi stagger GitLab tertunda setelah GitHub", css.includes(".conn:nth-child(2)") && css.includes("transition-delay:130ms"));
   check("reduced-motion dihormati", css.includes("prefers-reduced-motion:reduce") && css.includes("transition:none;transition-delay:0s"));
+
+  // 8. OAuth: reserve inside the click, then navigate from subsequent props.
+  $("link").click();
+  $("glConnect").click();
+  const popup=popups[popups.length-1];
+  check("toggle membuka tab secara sinkron sebelum respons server", !!popup && popup.location.href==='about:blank');
+  render({repo_connected:false});
+  check("render sementara tidak menutup tab OAuth yang sedang disiapkan", !popup.closed);
+  const oauth={oauth_url:'https://gitlab.com/oauth/authorize?state=st-test',oauth_state:'st-test',oauth_host:'gitlab'};
+  render(oauth);
+  check("URL server menavigasikan tab yang dipesan, bukan halaman chat", popup.location.href===oauth.oauth_url && window.location.pathname.includes('/component/'));
+  check("fallback otorisasi terlihat dan dapat diklik", !$("oauthNotice").hidden && !$("oauthContinue").hidden && $("oauthContinue").href===oauth.oauth_url);
+  check("input tetap ada saat OAuth tertunda", !!$("text") && !!$("send"));
+  const callback={type:'aogi:oauth-callback',params:{code:'fake-code',state:'st-test'}};
+  const count=()=>componentValues().filter(v=>v.action==='oauth_callback').length;
+  window.dispatchEvent(new window.MessageEvent('message',{origin:'https://evil.example',source:popup,data:callback}));
+  check("callback origin asing ditolak",count()===0);
+  window.dispatchEvent(new window.MessageEvent('message',{origin:window.location.origin,source:popup,data:{...callback,params:{code:'fake',state:'foreign'}}}));
+  check("callback state asing ditolak",count()===0);
+  window.dispatchEvent(new window.MessageEvent('message',{origin:window.location.origin,source:{},data:callback}));
+  check("callback dari jendela bukan popup ditolak",count()===0);
+  const callbackFrame={top:popup,postMessage(message){popup.lastMessage=message}};
+  window.dispatchEvent(new window.MessageEvent('message',{origin:window.location.origin,source:callbackFrame,data:callback}));
+  check("callback sah dikirim ke server sesi asal",count()===1 && componentValues().find(v=>v.action==='oauth_callback').params.code==='fake-code');
+  check("popup menerima acknowledgment",popup.lastMessage.type==='aogi:oauth-ack');
+  window.dispatchEvent(new window.MessageEvent('message',{origin:window.location.origin,source:popup,data:callback}));
+  check("callback duplikat tidak ditukar ulang",count()===1);
+  $("oauthCancel").click();
+  check("batalkan menutup popup dan mengirim cancel_oauth",popup.closed && componentValues().some(v=>v.action==='cancel_oauth'));
+  render({});
+  blockPopup=true;
+  $("link").click();$("ghConnect").click();
+  render({...oauth,oauth_host:'github'});
+  check("popup diblokir tetap menampilkan tautan lanjut, chat tidak hilang",!$("oauthNotice").hidden && $("oauthContinue").textContent.includes('GitHub') && !!$("text"));
+  blockPopup=false;
+  $("oauthContinue").click();
+  check("tautan lanjut mencoba membuka kembali dari klik pengguna",popups[popups.length-1].location.href===oauth.oauth_url);
+  render({});
+  check("pemberitahuan bersih sesudah OAuth selesai",$("oauthNotice").hidden);
 
   window.close();
   console.log(failures === 0 ? "ALL PASS" : `${failures} GAGAL`);
