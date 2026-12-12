@@ -195,10 +195,17 @@ class TestingEngineerAgent(BaseAgent):
 
     @staticmethod
     def _balance_issue(text: str, js: bool = True) -> str | None:
-        """Single-pass lexer: brackets balanced outside strings, comments and (for JS) regex literals."""
+        """Single-pass lexer: brackets balanced outside strings, comments and (for JS) regex literals.
+
+        `<` sengaja tidak dianggap awalan regex literal: di JSX, `</div>` dan
+        `/>` dulu terbaca sebagai awal regex sehingga bracket sesudahnya
+        (`)}` pada `</button>)}`) ikut tertelan dan file yang valid dilaporkan
+        tidak seimbang — build React/Next.js jadi gagal total karena temuan
+        blocking palsu.
+        """
         pairs = {")": "(", "]": "[", "}": "{"}
         opening = set(pairs.values())
-        regex_prefix = "(,=:[!&|?{};\n+-*%<>~^"
+        regex_prefix = "(,=:[!&|?{};\n+-*%>~^"
         stack: list[str] = []
         prev = ""
         index = 0

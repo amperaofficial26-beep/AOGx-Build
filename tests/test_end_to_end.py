@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 
 def test_deterministic_end_to_end_build(client):
     response = client.post(
@@ -50,3 +52,37 @@ def test_deterministic_end_to_end_build(client):
     assert quality["ready"] is True
     assert quality["status"] == "READY FOR RELEASE"
     assert all(quality["checks"].values())
+
+
+@pytest.mark.parametrize("target", ["static-web", "react", "nextjs", "flask", "fastapi", "streamlit-github"])
+def test_every_target_reaches_ready_for_release(client, target):
+    """Analisis statis tidak boleh memblokir build karena temuan palsu.
+
+    Bug: target React/Next.js selalu berakhir `needs_attention` — pemeriksaan
+    keseimbangan bracket membaca `</div>` sebagai regex literal, menandai
+    temuan blocking, lalu debugging tidak punya patch sehingga run gagal.
+    """
+    response = client.post(
+        "/api/projects",
+        json={
+            "instruction": "buatkan aplikasi kasir dengan login dan penyimpanan permanen",
+            "target": target,
+            "max_iterations": 2,
+            "auto_start": True,
+        },
+    )
+    assert response.status_code == 201
+    project_id = response.json()["id"]
+    deadline = time.monotonic() + 90
+    project = None
+    while time.monotonic() < deadline:
+        project = client.get(f"/api/projects/{project_id}").json()
+        if project["status"] in {"ready_for_release", "needs_attention", "failed", "cancelled", "stopped", "budget_exceeded"}:
+            break
+        time.sleep(0.25)
+    events = client.get(f"/api/projects/{project_id}/events").json()["events"]
+    reasons = [event["message"] for event in events if event["type"] in {"debugging_unresolved", "review_completed"}]
+    assert project["status"] == "ready_for_release", (target, project["status"], reasons)
+    tests = client.get(f"/api/projects/{project_id}/tests").json()
+    assert not [test for test in tests if test["status"] == "failed"]
+    assert project["quality_gate"]["ready"] is True
