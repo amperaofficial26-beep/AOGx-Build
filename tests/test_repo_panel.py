@@ -539,3 +539,47 @@ def test_refresh_repositories_failure_keeps_last_list(monkeypatch):
     assert app.session_state["aogi_repo"]["repos"] == CONNECTED_STATE["repos"]
     assert app.session_state["aogi_repo"]["token"] == CONNECTED_STATE["token"]
     assert "Gagal memperbarui" in app.session_state["aogi_repo"]["note"]
+
+
+def test_gitlab_oauth_callback_uses_real_bearer_api_transport(monkeypatch):
+    """Exercise exchange -> verify -> list over HTTP, without mocking helpers."""
+    import json
+    from urllib.parse import parse_qs
+    from aogx_build import oauth
+
+    monkeypatch.setattr("aogx_build.repo_panel._secrets", lambda: OAUTH_SECRETS)
+    calls = []
+    class Response:
+        status = 200
+        def __init__(self, payload):
+            self.payload = payload
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self):
+            return json.dumps(self.payload).encode()
+    def provider(request, timeout=None):
+        calls.append(request.full_url)
+        if request.full_url.endswith("/oauth/token"):
+            form = parse_qs(request.data.decode())
+            assert form["code_verifier"] == ["test-verifier"]
+            assert form["client_secret"] == [OAUTH_SECRETS["GITLAB_CLIENT_SECRET"]]
+            return Response({"access_token": "oauth-gitlab-token", "token_type": "Bearer"})
+        assert request.get_header("Authorization") == "Bearer oauth-gitlab-token"
+        assert request.get_header("Private-token") is None
+        if request.full_url.endswith("/api/v4/user"):
+            return Response({"username": "ampera"})
+        assert "/api/v4/projects?" in request.full_url
+        return Response([{"path_with_namespace": "ampera/app", "default_branch": "main"}])
+    monkeypatch.setattr(oauth.urllib.request, "urlopen", provider)
+    app = AppTest.from_string(_oauth_script("st.session_state['ok'] = complete_oauth({'code': 'test-code', 'state': 'original-state'})\n"))
+    app.session_state["aogi_oauth_state"] = "original-state"
+    app.session_state["aogi_oauth_verifier"] = "test-verifier"
+    app.session_state["aogi_oauth_host"] = "gitlab"
+    app.run()
+    assert not app.exception
+    assert app.session_state["ok"] is True
+    assert app.session_state["aogi_repo"]["login"] == "ampera"
+    assert app.session_state["aogi_repo"]["repos"][0]["value"] == "ampera/app"
+    assert len(calls) == 3

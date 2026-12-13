@@ -169,10 +169,75 @@ def test_http_error_message_is_helpful_and_never_leaks_token(monkeypatch):
         repos.verify("github", "ghp_rahasia1234")
 
     message = str(excinfo.value)
-    assert "scope" in message and "401" in message
+    assert "Hubungkan ulang" in message and "401" in message
     assert "ghp_rahasia1234" not in message
 
 
 def test_rate_limit_message_wins_over_generic_forbidden():
     message = repos._http_message("github", 403, "API rate limit exceeded")
     assert "Kuota" in message
+
+
+@pytest.mark.parametrize("token", ["oauth-access-token", "glpat-manual-token"])
+def test_gitlab_api_accepts_oauth_and_manual_tokens_via_bearer(monkeypatch, token):
+    """GitLab OAuth tokens are not PRIVATE-TOKEN credentials."""
+    import io
+    import urllib.error
+
+    seen = []
+    class Response:
+        status = 200
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self):
+            return b'{"username":"ampera"}'
+    def server(request, timeout=None):
+        seen.append(request)
+        if request.get_header("Authorization") != f"Bearer {token}":
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, io.BytesIO(b'{"message":"401 Unauthorized"}'))
+        assert request.get_header("Private-token") is None
+        assert token not in request.full_url
+        return Response()
+    monkeypatch.setattr(repos.urllib.request, "urlopen", server)
+    assert repos.verify("gitlab", token)["login"] == "ampera"
+    assert len(seen) == 1
+
+
+def test_gitlab_bearer_auth_used_for_projects_and_branch_writes(monkeypatch):
+    import json
+    seen = []
+    class Response:
+        status = 200
+        def __init__(self, data):
+            self.data = data
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self):
+            return json.dumps(self.data).encode()
+    def server(request, timeout=None):
+        assert request.get_header("Authorization") == "Bearer oauth-token"
+        assert request.get_header("Private-token") is None
+        seen.append((request.method, request.full_url))
+        if "/projects?" in request.full_url:
+            return Response([{"path_with_namespace": "team/app", "default_branch": "main"}])
+        if "/repository/branches" in request.full_url:
+            return Response({"name":"aogi/test"} if request.method == "POST" else [{"name":"main"}])
+        return Response({"id":42})
+    monkeypatch.setattr(repos.urllib.request, "urlopen", server)
+    assert repos.list_repositories("gitlab", "oauth-token")[0]["value"] == "team/app"
+    assert repos.list_branches("gitlab", "oauth-token", "team/app") == ["main"]
+    assert repos.create_branch("gitlab", "oauth-token", "team/app", "aogi/test", source="main")["branch"] == "aogi/test"
+    assert len(seen) == 5
+
+
+def test_gitlab_http_auth_errors_do_not_suggest_wrong_repository_scopes():
+    unauthorized = repos._http_message("gitlab", 401, "")
+    forbidden = repos._http_message("gitlab", 403, "")
+    assert "401" in unauthorized and "Hubungkan ulang" in unauthorized
+    assert "403" in forbidden and "api" in forbidden
+    assert "read_repository" not in unauthorized + forbidden
+    assert "write_repository" not in unauthorized + forbidden

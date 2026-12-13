@@ -90,12 +90,12 @@ def _request(
     payload: dict[str, Any] | None = None,
 ) -> tuple[int, Any]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Accept": "application/json", "User-Agent": "AOGI.Build"}
+    # GitLab OAuth access tokens require Bearer authentication. PRIVATE-TOKEN
+    # is a PAT header and caused a 401 immediately after a valid code exchange.
+    # GitLab PATs also accept Bearer, so both connection paths share this header.
+    headers = {"Accept": "application/json", "User-Agent": "AOGI.Build", "Authorization": f"Bearer {token}"}
     if host == "github":
-        headers["Authorization"] = f"Bearer {token}"
         headers["X-GitHub-Api-Version"] = "2022-11-28"
-    else:
-        headers["PRIVATE-TOKEN"] = token
     if data is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -121,10 +121,16 @@ def _http_message(host: str, status: int, detail: str) -> str:
     label = host_label(host)
     if status == 429 or (status == 403 and "rate" in detail.lower()):
         return f"Kuota permintaan {label} habis (429). Coba lagi beberapa menit."
-    if status in {401, 403}:
+    if status == 401:
         return (
-            f"{label} menolak token ini ({status}). Pastikan token masih aktif dan punya izin "
-            f"repository (GitHub: scope `repo`; GitLab: scope `api` atau `read_repository` + `write_repository`)."
+            f"{label} menolak autentikasi (401). Access token tidak valid, kedaluwarsa, atau dicabut. "
+            "Hubungkan ulang lewat toggle otorisasi. Jika memakai token manual, periksa token tersebut."
+        )
+    if status == 403:
+        scope = "`repo`" if host == "github" else "`api`"
+        return (
+            f"{label} menolak akses (403). Periksa scope {scope}, izin aplikasi, dan peran akun pada repositori. "
+            "Membuat branch memerlukan akses tulis melalui REST API."
         )
     if status == 404:
         return f"{label} tidak menemukan repositori/cabang tersebut (404). Periksa nama repo dan aksesnya."
