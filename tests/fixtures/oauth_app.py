@@ -19,7 +19,13 @@ from aogx_build import oauth, repo_panel, repos
 
 
 class Provider(BaseHTTPRequestHandler):
+    isolate = False
+
     def do_GET(self):
+        if self.path == "/test/enable-coop":
+            type(self).isolate = True
+        # COOP deliberately severs window.opener like an isolating provider.
+
         query = parse_qs(urlparse(self.path).query)
         callback = "http://localhost:8502/?" + urlencode({
             "code": "fake-code", "state": query.get("state", [""])[0],
@@ -29,6 +35,8 @@ class Provider(BaseHTTPRequestHandler):
                 + escape(callback) + '">Authorize</a>').encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if type(self).isolate:
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.end_headers()
         self.wfile.write(body)
 
