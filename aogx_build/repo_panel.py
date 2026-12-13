@@ -352,6 +352,17 @@ def handle_repo_action(submission: dict[str, Any]) -> bool:
     elif not repo_connected():
         state["note"] = "Hubungkan akun GitHub atau GitLab lebih dulu lewat ikon tautan."
         st.rerun()
+    elif action == "refresh_repos":
+        try:
+            repositories = repo_api.list_repositories(
+                str(state.get("host") or "github"), str(state.get("token") or ""),
+                base_url=str(state.get("base_url") or "") or None,
+            )
+            state["repos"] = repositories
+            state["note"] = f"Daftar repositori diperbarui · {len(repositories)} repo terbaca."
+        except Exception as exc:  # noqa: BLE001 - jangan hilangkan akun/daftar lama
+            state["note"] = f"Gagal memperbarui repositori: {exc}"
+        st.rerun()
     elif action == "pick_repo":
         repo = str(submission.get("repo") or "").strip()
         if not repo:

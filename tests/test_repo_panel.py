@@ -507,3 +507,35 @@ def test_clear_repo_selection_preserves_connected_account(monkeypatch):
     assert state["token"] == CONNECTED_STATE["token"]
     assert state["login"] == "ampera" and state["repos"] == CONNECTED_STATE["repos"]
     assert state["repo"] == state["base_branch"] == state["new_branch"] == ""
+
+
+def test_refresh_repositories_preserves_selection_and_account(monkeypatch):
+    monkeypatch.setattr("streamlit.rerun", lambda *a, **k: None)
+    calls = []
+    def listed(host, token, *, base_url=None):
+        calls.append((host, token, base_url))
+        return [{"value": "ampera/new-repo", "default_branch": "main"}]
+    monkeypatch.setattr(repos, "list_repositories", listed)
+    app = AppTest.from_string(_panel_script("handle_repo_action({'action': 'refresh_repos'})\n"))
+    app.session_state["aogi_repo"] = {**CONNECTED_STATE, "repo": "ampera/kasir", "base_branch": "dev"}
+    app.run()
+    assert not app.exception
+    state = app.session_state["aogi_repo"]
+    assert state["repos"][0]["value"] == "ampera/new-repo"
+    assert state["repo"] == "ampera/kasir" and state["base_branch"] == "dev"
+    assert calls == [("github", CONNECTED_STATE["token"], repos.GITHUB_API)]
+    assert state["token"] == CONNECTED_STATE["token"]
+
+
+def test_refresh_repositories_failure_keeps_last_list(monkeypatch):
+    monkeypatch.setattr("streamlit.rerun", lambda *a, **k: None)
+    def failed(*a, **k):
+        raise repos.RepoError("API tidak tersedia")
+    monkeypatch.setattr(repos, "list_repositories", failed)
+    app = AppTest.from_string(_panel_script("handle_repo_action({'action': 'refresh_repos'})\n"))
+    app.session_state["aogi_repo"] = dict(CONNECTED_STATE)
+    app.run()
+    assert not app.exception
+    assert app.session_state["aogi_repo"]["repos"] == CONNECTED_STATE["repos"]
+    assert app.session_state["aogi_repo"]["token"] == CONNECTED_STATE["token"]
+    assert "Gagal memperbarui" in app.session_state["aogi_repo"]["note"]

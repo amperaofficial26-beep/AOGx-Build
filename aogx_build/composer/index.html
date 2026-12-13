@@ -86,12 +86,21 @@ input[type=file]{display:none}
 .panel button.option{overflow-wrap:anywhere;line-height:1.45}
 .panel button.option.selected{background:#a68bc51a;color:#e2cffd}
 @media(max-width:480px){.repo-bar{padding:9px 8px;gap:5px}.repo-chip{font-size:11px;padding:0 7px;gap:5px}.repo-tool{width:22px}.repo-bar.working{gap:7px}.repo-bar.working .repo-new{padding-left:8px;font-size:11px}.box>#repos,.box>#branches{left:8px;right:8px}}
+.repo-chip[aria-expanded="true"]{border-color:#b8a2d67d;background:#302b38;box-shadow:0 0 0 2px #bca3df0c}
+.repo-tool[aria-expanded="true"]{color:#f4ecff;background:#ffffff0d}
+.box>.repo-menu{top:51px;left:auto;right:10px;width:224px;max-width:calc(100% - 20px);height:auto;padding:6px;background:#111114;border:1px solid #444047;border-radius:10px;box-shadow:0 12px 30px #0008}
+.repo-menu button.option{display:flex;align-items:center;gap:10px;margin:0;padding:9px 10px;min-height:36px;color:#e8e5ec;font-size:12px;white-space:nowrap}
+.repo-menu button.option svg{width:16px;height:16px;flex:none;color:#c1bcc8}
+.repo-menu button.option:hover,.repo-menu button.option:focus-visible{background:#ffffff0e;color:#fff}
+.repo-list-head{display:flex;align-items:center;justify-content:space-between;padding:0 6px 6px;color:#bdb5c8;font-size:11px}
+.repo-list-head button{font-size:17px;width:24px;height:24px;border-radius:6px}
+.status.quiet{display:none}
 .panel .head{font-size:11px;color:#bdb9c4;margin:0 0 6px}
 @media(prefers-reduced-motion:reduce){.panel.open{animation:none}.connection-tray,.connection-tray.open,.conn,.connection-tray.open .conn,.connection-tray.open .conn:nth-child(2),.switch,.switch i{transition:none;transition-delay:0s;transform:none}}
 </style></head><body><div class="wrap">
 <div id="attach" class="panel"><button class="option" id="pickFile">＋ &nbsp; Pilih file atau gambar</button><button class="option" id="pickCamera">▣ &nbsp; Ambil foto dengan kamera</button><div class="note" title="Maksimal 10 file dan 3 MB total. File teks dibaca hingga 20.000 karakter total. Gambar ditampilkan di chat, tetapi belum dapat dianalisis oleh backend.">Maksimal 10 file dan 3 MB total. File teks dibaca hingga 20.000 karakter total. Gambar ditampilkan di chat, tetapi belum dapat dianalisis oleh backend.</div></div>
 <div id="settings" class="panel"><div class="sels"><div><label for="mode">Mode percakapan</label><select id="mode"><option value="auto">Otomatis · Chat / Build</option><option value="chat">Chat</option><option value="build">Build</option></select></div><div><label for="target">Target build</label><select id="target"><option value="static-web">Static Web</option><option value="streamlit-github">Streamlit</option><option value="flask">Flask</option><option value="fastapi">FastAPI</option><option value="react">React / Vite</option><option value="nextjs">Next.js</option></select></div></div><div class="note" title="Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.">Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.</div></div>
-<div class="box"><div class="repo-bar" id="repoBar" aria-label="Repositori dan branch"><button class="repo-chip" id="repoPick" aria-controls="repos" aria-expanded="false" title="Pilih repositori"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-4-3-4 3v-5H5zM5 3v13M8 6h8"/></svg><span class="repo-label" id="repoLabel">Pilih repositori</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="repo-chip" id="branchPick" aria-controls="branches" aria-expanded="false" title="Pilih branch sumber"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M18 7c0 7-12 3-12 10"/></svg><span class="repo-label" id="branchLabel">Pilih branch</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span class="repo-new" id="repoNew" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M18 7c0 7-12 3-12 10"/></svg><span class="repo-label" id="repoNewLabel"></span></span><button class="repo-tool" id="repoSettings" title="Pengaturan build" aria-label="Pengaturan build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg></button><button class="repo-tool" id="repoClear" title="Hapus pilihan repo, tetap terhubung" aria-label="Hapus pilihan repositori">×</button></div><div id="repos" class="panel list"><div class="head">Pilih repositori</div><div id="repoList"></div></div>
+<div class="box"><div class="repo-bar" id="repoBar" aria-label="Repositori dan branch"><button class="repo-chip" id="repoPick" aria-controls="repos" aria-expanded="false" title="Pilih repositori"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-4-3-4 3v-5H5zM5 3v13M8 6h8"/></svg><span class="repo-label" id="repoLabel">Pilih repositori</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="repo-chip" id="branchPick" aria-controls="branches" aria-expanded="false" title="Pilih branch sumber"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M18 7c0 7-12 3-12 10"/></svg><span class="repo-label" id="branchLabel">Pilih branch</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span class="repo-new" id="repoNew" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M18 7c0 7-12 3-12 10"/></svg><span class="repo-label" id="repoNewLabel"></span></span><button class="repo-tool" id="repoSettings" title="Repository settings" aria-label="Repository settings" aria-controls="repoMenu" aria-expanded="false" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.00,12.00 L21.90,13.41 L20.98,16.40 L18.62,16.50 L17.66,17.66 L18.00,20.00 L15.24,21.46 L13.50,19.86 L12.00,20.00 L10.59,21.90 L7.60,20.98 L7.50,18.62 L6.34,17.66 L4.00,18.00 L2.54,15.24 L4.14,13.50 L4.00,12.00 L2.10,10.59 L3.02,7.60 L5.38,7.50 L6.34,6.34 L6.00,4.00 L8.76,2.54 L10.50,4.14 L12.00,4.00 L13.41,2.10 L16.40,3.02 L16.50,5.38 L17.66,6.34 L20.00,6.00 L21.46,8.76 L19.86,10.50Z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="repo-tool" id="repoClear" title="Hapus pilihan repo, tetap terhubung" aria-label="Hapus pilihan repositori">×</button></div><div id="repoMenu" class="panel repo-menu" role="menu" aria-label="Repository settings"><button class="option" id="repoManage" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h6l2 3h10v13H3zM3 10h18"/></svg><span>Manage repositories</span></button><button class="option" id="repoDisconnect" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M8 8l-2 2a4 4 0 0 0 6 6l1-1M16 13l2-2a4 4 0 0 0-6-6l-1 1"/></svg><span>Disconnect</span></button></div><div id="repos" class="panel list"><div class="repo-list-head"><span>Repositories</span><button id="repoRefresh" aria-label="Refresh repositories" title="Refresh repositories">↻</button></div><div id="repoList"></div></div>
 <div id="branches" class="panel list"><div class="head">Pilih branch sumber</div><div id="branchList"></div></div>
 <div class="top"><div class="files" id="files"></div><div class="status" id="status" role="status"></div></div><textarea id="text" placeholder="Ask anything..." aria-label="Pesan" rows="2"></textarea><div class="bar"><button id="plus" title="Lampirkan file atau foto" aria-label="Lampirkan file atau foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="gear" title="Pengaturan chat dan build" aria-label="Pengaturan chat dan build"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg></button><button id="link" aria-controls="linkPanel" aria-expanded="false" title="Tautkan repositori GitHub / GitLab" aria-label="Tautkan repositori GitHub atau GitLab"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 0 0-7.07-7.07L10.7 5.24"/><path d="M14 11a5 5 0 0 0-7.07 0L5.51 12.4a5 5 0 0 0 7.07 7.07l.71-.71"/></svg></button><div id="linkPanel" class="connection-tray" role="group" aria-label="Connections" aria-hidden="true" inert><div class="conn" title="GitHub"><span class="conn-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8a11.3 11.3 0 0 0-3.57 22.02c.57.1.77-.25.77-.54v-2.1c-3.15.69-3.81-1.34-3.81-1.34-.51-1.3-1.26-1.65-1.26-1.65-1.03-.71.08-.7.08-.7 1.14.08 1.74 1.17 1.74 1.17 1.01 1.73 2.65 1.23 3.29.94.1-.73.4-1.23.72-1.51-2.51-.29-5.15-1.26-5.15-5.6 0-1.24.44-2.25 1.16-3.04-.12-.28-.5-1.44.11-3 0 0 .95-.31 3.11 1.16a10.8 10.8 0 0 1 5.66 0c2.16-1.47 3.11-1.16 3.11-1.16.61 1.56.23 2.72.11 3 .72.79 1.16 1.8 1.16 3.04 0 4.35-2.64 5.3-5.17 5.59.41.36.77 1.05.77 2.1v3.1c0 .3.2.65.78.54A11.3 11.3 0 0 0 12 .8Z"/></svg></span><button class="switch" id="ghConnect" role="switch" aria-checked="false" title="Hubungkan GitHub" aria-label="Hubungkan GitHub"><i></i></button></div><div class="conn" title="GitLab"><span class="conn-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#e24329" d="m12 22 4.42-13.6H7.58Z"/><path fill="#fc6d26" d="M12 22 2.1 8.4h5.48L12 22Zm0 0 9.9-13.6h-5.48L12 22Z"/><path fill="#fca326" d="M2.1 8.4.65 12.86a1 1 0 0 0 .36 1.12L12 22 2.1 8.4Zm19.8 0 1.45 4.46a1 1 0 0 1-.36 1.12L12 22l9.9-13.6Z"/><path fill="#e24329" d="m2.1 8.4 1.86-5.72c.1-.32.56-.32.66 0L7.58 8.4H2.1Zm19.8 0-1.86-5.72c-.1-.32-.56-.32-.66 0L16.42 8.4h5.48Z"/></svg></span><button class="switch" id="glConnect" role="switch" aria-checked="false" title="Hubungkan GitLab" aria-label="Hubungkan GitLab"><i></i></button></div><span class="sr-only" id="linkState" role="status">Belum ada akun tertaut.</span></div><span class="spacer"></span><button id="mic" title="Dikte" aria-label="Mulai dikte"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></button><button class="send" id="send" title="Kirim" aria-label="Kirim pesan">↑</button></div></div>
 <div class="oauth-notice" id="oauthNotice" role="status" hidden><p id="oauthMessage"></p><a id="oauthContinue" target="_blank" rel="opener" hidden>Lanjutkan otorisasi</a><button id="oauthCancel" hidden>Batalkan</button><button id="oauthRetry" hidden>Coba hubungkan kembali</button></div>
@@ -103,17 +112,16 @@ input[type=file]{display:none}
 .auth-content{display:flex;flex-direction:column;align-items:center;gap:28px;padding:36px 24px;max-width:620px;width:100%}
 .auth-mark{position:relative;isolation:isolate;width:clamp(160px,30vw,250px);aspect-ratio:1;display:grid;place-items:center}
 .auth-logo{position:relative;z-index:1;width:100%;height:100%;object-fit:contain;opacity:.86;filter:drop-shadow(0 0 16px #ffffff18)}
-.auth-aura{position:absolute;inset:12%;border-radius:43% 57% 35% 65%;background:radial-gradient(ellipse at 25% 30%,#fff8,transparent 53%),radial-gradient(ellipse at 75% 70%,#fff5,transparent 55%);filter:blur(32px);opacity:.36;animation:auth-drift 6s ease-in-out infinite alternate;pointer-events:none}
-.auth-sheen{position:absolute;inset:0;z-index:2;mask-image:var(--auth-logo);-webkit-mask-image:var(--auth-logo);mask-size:contain;-webkit-mask-size:contain;mask-repeat:no-repeat;-webkit-mask-repeat:no-repeat;mask-position:center;-webkit-mask-position:center;background:radial-gradient(ellipse at 30% 35%,#fff 0,transparent 26%),linear-gradient(120deg,transparent 28%,#fff 40%,transparent 54%);background-size:250% 250%;mix-blend-mode:screen;filter:drop-shadow(0 0 12px #fff);animation:auth-flow 5s ease-in-out infinite alternate;pointer-events:none}
+.auth-aura{position:absolute;inset:12%;border-radius:50%;background:radial-gradient(ellipse,#ffffff24,transparent 68%);filter:blur(30px);opacity:.42;pointer-events:none}
+.auth-sheen{position:absolute;inset:-1px;z-index:2;mask-image:var(--auth-logo);-webkit-mask-image:var(--auth-logo);mask-size:contain;-webkit-mask-size:contain;mask-repeat:no-repeat;-webkit-mask-repeat:no-repeat;mask-position:center;-webkit-mask-position:center;background:linear-gradient(100deg,transparent 34%,#ffffff33 41%,#fff 49%,#ffffff77 54%,transparent 64%);background-size:300% 100%;mix-blend-mode:screen;filter:drop-shadow(0 0 12px #fff);animation:auth-flow 2.4s cubic-bezier(.4,0,.2,1) infinite;pointer-events:none}
 .auth-wordmark{font-size:13px;letter-spacing:.22em;font-weight:600;color:#dcdde3;margin:0}
 .auth-caption{font-size:12px;line-height:1.7;color:#8f929e;max-width:480px;margin:0;text-wrap:pretty}
 .auth-retry{border:1px solid #ffffff26;background:#ffffff09;color:#e8e8ed;border-radius:10px;padding:10px 16px;font:12px system-ui;cursor:pointer}
 .auth-retry:hover,.auth-retry:focus-visible{background:#ffffff17;outline:2px solid #c9b3ed;outline-offset:3px}
 .auth-retry[hidden]{display:none}
-@keyframes auth-drift{0%{transform:translate(-12px,8px) rotate(-24deg);opacity:.22}50%{opacity:.48}100%{transform:translate(15px,-12px) rotate(35deg);opacity:.3}}
-@keyframes auth-flow{0%{background-position:0% 15%;opacity:.15}40%{opacity:.95}100%{background-position:100% 85%;opacity:.35}}
+@keyframes auth-flow{0%{background-position:100% 50%;opacity:.2}25%{opacity:1}75%{opacity:1}100%{background-position:0% 50%;opacity:.2}}
 @media(prefers-reduced-motion:reduce){.auth-aura,.auth-sheen{animation:none}.auth-sheen{opacity:.3}}
-</style><main class="aogx-auth-page" aria-label="Menghubungkan akun AOGx Build" role="status"><div class="auth-content"><div class="auth-mark"><span class="auth-aura" aria-hidden="true"></span><img class="auth-logo" alt="AOGx Build"><span class="auth-sheen" aria-hidden="true"></span></div><p class="auth-wordmark">AOGx Build</p><p class="auth-caption">Sebentar, lagi menghubungkan akunmu…</p><button class="auth-retry" hidden>Coba hubungkan kembali</button></div></main></template>
+</style><main class="aogx-auth-page" aria-label="Menghubungkan akun AOGx Build" role="status"><div class="auth-content"><div class="auth-mark"><span class="auth-aura" aria-hidden="true"></span><img class="auth-logo" alt="AOGx Build"><span class="auth-sheen" aria-hidden="true"></span></div><p class="auth-wordmark">AOGx Build</p><p class="auth-caption">Menghubungkan....</p><button class="auth-retry" hidden>Coba hubungkan kembali</button></div></main></template>
 <script type="text/plain" id="chat-ui-src">
 (function(){
   try{
@@ -528,9 +536,9 @@ function post(type,extra={}){parent.postMessage({isStreamlitMessage:true,type,..
 function boxInfo(){try{const r=document.querySelector('.box').getBoundingClientRect();return{top:r.top,height:r.height,left:r.left,width:r.width}}catch(err){return null}}
 function reportBox(){try{const info=boxInfo();if(!info||!window.parent||window.parent===window)return;window.parent.__aogiComposerBox=info;window.parent.document.documentElement.style.setProperty('--aogi-composer-padtop',Math.max(0,Math.round(info.top))+'px')}catch(err){}}
 function resize(){post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)});reportBox()}
-function status(s){$('status').textContent=s;resize()}
-const PANELS=['attach','settings','linkPanel','repos','branches'];
-function syncWrap(){for(const [button,panel] of [['repoPick','repos'],['branchPick','branches']])$(button).setAttribute('aria-expanded',String($(panel).classList.contains('open')));const any=PANELS.some(id=>$(id).classList.contains('open'));const connections=$('linkPanel').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any);document.querySelector('.bar').classList.toggle('connections-open',connections);$('link').classList.toggle('active',connections);$('link').setAttribute('aria-expanded',String(connections));$('linkPanel').setAttribute('aria-hidden',String(!connections));$('linkPanel').inert=!connections;try{window.parent.document.documentElement.classList.toggle('aogi-composer-panel',any)}catch(err){}}
+function status(s){$('status').textContent=s;$('status').classList.remove('quiet');resize()}
+const PANELS=['attach','settings','linkPanel','repos','branches','repoMenu'];
+function syncWrap(){for(const [button,panel] of [['repoPick','repos'],['branchPick','branches'],['repoSettings','repoMenu']])$(button).setAttribute('aria-expanded',String($(panel).classList.contains('open')));const any=PANELS.some(id=>$(id).classList.contains('open'));const connections=$('linkPanel').classList.contains('open');document.querySelector('.wrap').classList.toggle('interactive',any);document.querySelector('.bar').classList.toggle('connections-open',connections);$('link').classList.toggle('active',connections);$('link').setAttribute('aria-expanded',String(connections));$('linkPanel').setAttribute('aria-hidden',String(!connections));$('linkPanel').inert=!connections;try{window.parent.document.documentElement.classList.toggle('aogi-composer-panel',any)}catch(err){}}
 function closePanels(){if($('linkPanel').contains(document.activeElement))$('link').focus();PANELS.forEach(id=>$(id).classList.remove('open'));syncWrap();resize()}
 function toggle(id){const p=$(id),open=!p.classList.contains('open');PANELS.forEach(x=>$(x).classList.remove('open'));p.classList.toggle('open',open);syncWrap();resize()}
 function act(payload){post('streamlit:setComponentValue',{value:Object.assign({id:Date.now()+'-'+Math.random()},payload),dataType:'json'})}
@@ -538,6 +546,9 @@ let repoArgs={};
 // Reserve the tab in the actual click event (user activation). A redirect from
 // a new hidden iframe after a server rerun is blocked by browser sandbox rules.
 let oauthPopup=null,oauthNavigated='',oauthReceived='',oauthRelayed='';
+const OAUTH_LOADING_MS=5000;
+let oauthLoadingUntil=0,oauthNavigationTimer=null,oauthScheduledUrl='';
+function stopOAuthNavigation(){if(oauthNavigationTimer!==null)clearTimeout(oauthNavigationTimer);oauthNavigationTimer=null;oauthScheduledUrl=''}
 function authLoadingMarkup(){
   const logo=new URL('aogx-logo-white.png',window.location.href).href;
   const template=$('oauthLoadingTemplate').content.cloneNode(true);
@@ -565,15 +576,26 @@ function syncAuthLoading(text){
 function removeAuthLoading(){try{const overlay=window.parent.document.getElementById('aogxAuthLoading');if(overlay)overlay.remove()}catch(err){}}
 function reserveOAuthTab(){
   try{
-    if(!oauthPopup||oauthPopup.closed)oauthPopup=window.open('about:blank','_blank');
-    if(oauthPopup&&oauthPopup.location.href==='about:blank'){
+    if(!oauthPopup||oauthPopup.closed){
+      stopOAuthNavigation();oauthPopup=window.open('about:blank','_blank');
+      if(!oauthPopup)return;
+      oauthLoadingUntil=Date.now()+OAUTH_LOADING_MS;
       oauthPopup.document.open();oauthPopup.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AOGx Build · Menghubungkan</title></head><body style="margin:0;background:#090a0d">'+authLoadingMarkup()+'</body></html>');oauthPopup.document.close();
     }
   }catch(err){/* A visible continue link remains available. */}
 }
 function navigateOAuth(url){
-  if(!oauthPopup||oauthPopup.closed)return false;
-  try{oauthPopup.location.href=url;oauthNavigated=url;return true}catch(err){return false}
+  if(!url||!oauthPopup||oauthPopup.closed)return false;
+  if(oauthScheduledUrl===url&&oauthNavigationTimer!==null)return true;
+  stopOAuthNavigation();oauthScheduledUrl=url;
+  const navigate=()=>{
+    oauthNavigationTimer=null;oauthScheduledUrl='';
+    if(!oauthPopup||oauthPopup.closed||String(repoArgs.oauth_url||'')!==url)return;
+    try{oauthPopup.location.href=url;oauthNavigated=url}catch(err){}
+  };
+  const remaining=Math.max(0,oauthLoadingUntil-Date.now());
+  if(remaining>0)oauthNavigationTimer=setTimeout(navigate,remaining);else navigate();
+  return true;
 }
 // BroadcastChannel survives COOP/noopener separation. It is same-origin and
 // scoped to the unpredictable OAuth state; only the original server session
@@ -629,7 +651,7 @@ function startOAuthRelay(callback){
   if(oauthRelayed===signature)return;
   oauthRelayed=signature;oauthRelayAttempts=0;stopOAuthRetry();
   if(oauthAcknowledged===callback.state)return;
-  setText($('oauthMessage'),'Menghubungkan hasil otorisasi ke sesi chat asal…');
+  setText($('oauthMessage'),'Menghubungkan....');
   relayOAuth();oauthRetryTimer=setInterval(relayOAuth,1000);
 }
 function syncOAuth(){
@@ -652,7 +674,8 @@ function syncOAuth(){
     if(oauthNavigated!==url)navigateOAuth(url);
   }else{
     removeAuthLoading();closeOAuthChannel();
-    if(oauthNavigated||repoArgs.oauth_unavailable){
+    if(oauthNavigated||oauthScheduledUrl||repoArgs.oauth_unavailable){
+      stopOAuthNavigation();
       try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}
       oauthPopup=null;oauthNavigated='';oauthReceived='';
     }
@@ -660,8 +683,8 @@ function syncOAuth(){
 }
 $('oauthRetry').onclick=()=>{oauthRelayed='';$('oauthRetry').hidden=true;startOAuthRelay(repoArgs.oauth_callback)};
 $('oauthContinue').onclick=e=>{reserveOAuthTab();if(navigateOAuth(String(repoArgs.oauth_url||'')))e.preventDefault()};
-$('oauthCancel').onclick=()=>{closeOAuthChannel();try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}oauthPopup=null;oauthNavigated='';act({action:'cancel_oauth'})};
-window.addEventListener('pagehide',closeOAuthChannel);
+$('oauthCancel').onclick=()=>{stopOAuthNavigation();closeOAuthChannel();try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}oauthPopup=null;oauthNavigated='';act({action:'cancel_oauth'})};
+window.addEventListener('pagehide',()=>{stopOAuthNavigation();closeOAuthChannel()});
 window.addEventListener('message',e=>{
   if(e.origin!==window.location.origin)return;
   if(e.data&&e.data.type==='aogi:oauth-callback'){
@@ -687,10 +710,11 @@ setText($('repoLabel'),repo?(working?repo.split('/').pop():repo):'Pilih reposito
 setText($('branchLabel'),repoArgs.branch_selected||'Pilih branch');$('branchPick').title=repoArgs.branch_selected||'Pilih branch sumber';$('branchPick').disabled=!repo;
 $('branchPick').hidden=!!nb;$('repoNew').hidden=!nb;setText($('repoNewLabel'),nb);$('repoNew').title=nb?('Branch kerja: '+nb):'';
 if(connected){const who=[repoArgs.repo_host||'Repo',repoArgs.repo_login||''].filter(Boolean).join(' · ');setText($('linkState'),who+' terhubung. Akses hanya disimpan di sesi ini.')}else{setText($('linkState'),'Belum ada akun tertaut. Nyalakan toggle untuk otorisasi.')}
-const ghOn=connected&&String(repoArgs.repo_host||'').toLowerCase()==='github';const glOn=connected&&String(repoArgs.repo_host||'').toLowerCase()==='gitlab';$('ghConnect').classList.toggle('on',ghOn);$('ghConnect').setAttribute('aria-checked',ghOn?'true':'false');$('glConnect').classList.toggle('on',glOn);$('glConnect').setAttribute('aria-checked',glOn?'true':'false');for(const [id,on,name] of [['ghConnect',ghOn,'GitHub'],['glConnect',glOn,'GitLab']]){const label=(on?'Putuskan ':'Hubungkan ')+name;$(id).setAttribute('aria-label',label);$(id).title=label;}status(String(repoArgs.repo_note||''));optList($('repoList'),repoArgs.repo_options||[],v=>act({action:'pick_repo',repo:v}),'Belum ada repo terbaca. Hubungkan akun lewat ikon tautan, lalu buka lagi daftar ini.');optList($('branchList'),repoArgs.branch_options||[],v=>act({action:'pick_branch',branch:v}),'Belum ada branch terbaca. Pilih repositori dulu.');syncOAuth();resize()}
-$('plus').onclick=()=>toggle('attach');$('gear').onclick=()=>toggle('settings');$('link').onclick=()=>toggle('linkPanel');$('repoPick').onclick=()=>toggle('repos');$('branchPick').onclick=()=>toggle('branches');$('repoSettings').onclick=()=>toggle('settings');$('repoClear').onclick=()=>{closePanels();act({action:'clear_repo'})};for(const [id,host] of [['ghConnect','github'],['glConnect','gitlab']])$(id).onclick=()=>{const on=$(id).getAttribute('aria-checked')==='true';if(!on)reserveOAuthTab();closePanels();act(on?{action:'disconnect'}:{action:'authorize',host})};$('pickFile').onclick=()=>$('file').click();$('pickCamera').onclick=()=>$('camera').click();
+const ghOn=connected&&String(repoArgs.repo_host||'').toLowerCase()==='github';const glOn=connected&&String(repoArgs.repo_host||'').toLowerCase()==='gitlab';$('ghConnect').classList.toggle('on',ghOn);$('ghConnect').setAttribute('aria-checked',ghOn?'true':'false');$('glConnect').classList.toggle('on',glOn);$('glConnect').setAttribute('aria-checked',glOn?'true':'false');for(const [id,on,name] of [['ghConnect',ghOn,'GitHub'],['glConnect',glOn,'GitLab']]){const label=(on?'Putuskan ':'Hubungkan ')+name;$(id).setAttribute('aria-label',label);$(id).title=label;}const note=String(repoArgs.repo_note||'');status(note);$('status').classList.toggle('quiet',connected&&(/terhubung sebagai|repo .+ dipilih|^Branch sumber:|^Branch baru .+dibuat/i).test(note));$('repoSettings').title=note||'Repository settings';optList($('repoList'),repoArgs.repo_options||[],v=>act({action:'pick_repo',repo:v}),'Belum ada repo terbaca. Hubungkan akun lewat ikon tautan, lalu buka lagi daftar ini.');optList($('branchList'),repoArgs.branch_options||[],v=>act({action:'pick_branch',branch:v}),'Belum ada branch terbaca. Pilih repositori dulu.');syncOAuth();resize()}
+$('plus').onclick=()=>toggle('attach');$('gear').onclick=()=>toggle('settings');$('link').onclick=()=>toggle('linkPanel');$('repoPick').onclick=()=>toggle('repos');$('branchPick').onclick=()=>toggle('branches');$('repoSettings').onclick=e=>{toggle('repoMenu');if(e.detail===0&&$('repoMenu').classList.contains('open'))$('repoManage').focus()};$('repoManage').onclick=()=>toggle('repos');$('repoDisconnect').onclick=()=>{closePanels();act({action:'disconnect'})};$('repoRefresh').onclick=()=>{closePanels();act({action:'refresh_repos'})};$('repoClear').onclick=()=>{closePanels();act({action:'clear_repo'})};for(const [id,host] of [['ghConnect','github'],['glConnect','gitlab']])$(id).onclick=()=>{const on=$(id).getAttribute('aria-checked')==='true';if(!on)reserveOAuthTab();closePanels();act(on?{action:'disconnect'}:{action:'authorize',host})};$('pickFile').onclick=()=>$('file').click();$('pickCamera').onclick=()=>$('camera').click();
+$('repoMenu').addEventListener('keydown',e=>{const items=[$('repoManage'),$('repoDisconnect')];const index=items.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();items[e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowUp'?-1:1)+items.length)%items.length].focus()}});
 document.addEventListener('click',e=>{if(!e.target.closest('#link,#linkPanel,.panel,#plus,#gear,#repoPick,#branchPick,#repoSettings'))closePanels()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const wasOpen=$('linkPanel').classList.contains('open');closePanels();if(wasOpen)$('link').focus()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const wasOpen=$('linkPanel').classList.contains('open');const repoOpen=$('repoMenu').classList.contains('open');closePanels();if(wasOpen)$('link').focus();else if(repoOpen)$('repoSettings').focus()}});
 function showFiles(){$('files').replaceChildren();files.forEach((f,i)=>{let chip=document.createElement('span');chip.className='chip';chip.append(document.createTextNode(f.name));let b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Hapus '+f.name);b.onclick=()=>{files.splice(i,1);showFiles()};chip.append(b);$('files').append(chip)});resize()}
 async function addFiles(list){for(const f of list){if(files.length>=10){status('Maksimal 10 lampiran.');break}if(f.size>max||files.reduce((n,x)=>n+x.size,0)+f.size>max){status('Total lampiran maksimal 3 MB.');break}const data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)});files.push({name:f.name,type:f.type,size:f.size,data})}showFiles()}
 for(const id of ['file','camera'])$(id).onchange=async e=>{try{await addFiles(e.target.files)}catch{status('Lampiran tidak dapat dibaca.')}e.target.value=''};
