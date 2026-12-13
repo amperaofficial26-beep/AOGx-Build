@@ -41,6 +41,12 @@ async function main() {
     pretendToBeVisual: true,
     virtualConsole,
     beforeParse(window) {
+      const channels=new Map();
+      window.BroadcastChannel=class {
+        constructor(name){this.name=name;this.closed=false;this.onmessage=null;if(!channels.has(name))channels.set(name,new Set());channels.get(name).add(this)}
+        postMessage(data){for(const target of channels.get(this.name)||[]){if(target!==this)queueMicrotask(()=>{if(!target.closed&&target.onmessage)target.onmessage({data})})}}
+        close(){this.closed=true;channels.get(this.name).delete(this)}
+      };
       window.open=()=>{
         if(blockPopup)return null;
         const popup={closed:false,location:{href:'about:blank'},document:{title:'',body:{textContent:''}},close(){this.closed=true},postMessage(message){this.lastMessage=message}};
@@ -226,6 +232,46 @@ async function main() {
   check("tautan lanjut mencoba membuka kembali dari klik pengguna",popups[popups.length-1].location.href===oauth.oauth_url);
   render({});
   check("pemberitahuan bersih sesudah OAuth selesai",$("oauthNotice").hidden);
+
+  // 9. Same-origin state-scoped channel works even if COOP removes opener.
+  const priorCount=count();
+  render({...oauth,oauth_state:'channel-state',oauth_url:'https://gitlab.com/oauth/authorize?state=channel-state'});
+  const wrongChannel=new window.BroadcastChannel('aogi-oauth-wrong-state');
+  wrongChannel.postMessage({type:'aogi:oauth-callback',params:{code:'foreign',state:'channel-state'}});
+  await new Promise(resolve=>setImmediate(resolve));
+  check("channel state lain tidak menjangkau sesi asal",count()===priorCount);
+  const peer=new window.BroadcastChannel('aogi-oauth-channel-state');
+  const acknowledgments=[];peer.onmessage=e=>acknowledgments.push(e.data);
+  peer.postMessage({type:'aogi:oauth-callback',params:{code:'foreign',state:'wrong'}});
+  await new Promise(resolve=>setImmediate(resolve));
+  check("payload state palsu ditolak pada channel yang benar",count()===priorCount);
+  const channelCallback={type:'aogi:oauth-callback',params:{code:'channel-code',state:'channel-state'}};
+  peer.postMessage(channelCallback);peer.postMessage(channelCallback);
+  await new Promise(resolve=>setImmediate(resolve));
+  check("callback channel tanpa opener dikirim tepat sekali",count()===priorCount+1);
+  check("retry duplikat menerima ack tanpa exchange ulang",acknowledgments.filter(x=>x.type==='aogi:oauth-ack').length===2);
+  render({});peer.postMessage(channelCallback);
+  await new Promise(resolve=>setImmediate(resolve));
+  check("channel dibersihkan setelah percobaan selesai",count()===priorCount+1);
+  peer.close();wrongChannel.close();
+
+  const closeWindow=window.close.bind(window);let callbackClosed=false;
+  window.close=()=>{callbackClosed=true};
+  const openerlessPeer=new window.BroadcastChannel('aogi-oauth-no-opener');
+  openerlessPeer.onmessage=e=>{if(e.data.type==='aogi:oauth-callback')openerlessPeer.postMessage({type:'aogi:oauth-ack',state:'no-opener'})};
+  render({oauth_callback:{code:'callback-code',state:'no-opener'}});
+  await new Promise(resolve=>setImmediate(resolve));
+  check("tab callback tanpa opener menerima ack channel",$("oauthMessage").textContent.includes('telah dikirim') && callbackClosed);
+  check("ack menghentikan retry",window.eval('oauthRetryTimer')===null);
+  openerlessPeer.close();
+  render({oauth_callback:{code:'callback-code',state:'missing-session'}});
+  for(let i=0;i<12;i++)window.eval('relayOAuth()');
+  check("timeout tanpa sesi memberi instruksi bukan sukses palsu",!$("oauthRetry").hidden && $("oauthMessage").textContent.includes('Belum ada respons'));
+  $("oauthRetry").click();
+  check("tombol retry memulai pengiriman ulang terbatas",$("oauthRetry").hidden && window.eval('oauthRelayAttempts')===1);
+  render({});
+  check("cleanup menghentikan timer retry",window.eval('oauthRetryTimer')===null);
+  window.close=closeWindow;
 
   window.close();
   console.log(failures === 0 ? "ALL PASS" : `${failures} GAGAL`);

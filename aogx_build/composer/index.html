@@ -75,7 +75,7 @@ input[type=file]{display:none}
 <div id="branches" class="panel list"><div class="head">Pilih branch sumber</div><div id="branchList"></div></div>
 <div id="settings" class="panel"><div class="sels"><div><label for="mode">Mode percakapan</label><select id="mode"><option value="auto">Otomatis · Chat / Build</option><option value="chat">Chat</option><option value="build">Build</option></select></div><div><label for="target">Target build</label><select id="target"><option value="static-web">Static Web</option><option value="streamlit-github">Streamlit</option><option value="flask">Flask</option><option value="fastapi">FastAPI</option><option value="react">React / Vite</option><option value="nextjs">Next.js</option></select></div></div><div class="note" title="Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.">Model AI mengikuti konfigurasi provider di server. Prefix seperti /react tetap diprioritaskan.</div></div>
 <div class="box"><div class="repo-bar" id="repoBar"><button class="repo-chip" id="repoPick" title="Pilih repositori">Pilih repo ▾</button><button class="repo-chip" id="branchPick" title="Pilih branch sumber">Pilih branch ▾</button><span class="repo-new" id="repoNew" hidden>⑂ branch</span></div><div class="top"><div class="files" id="files"></div><div class="status" id="status" role="status"></div></div><textarea id="text" placeholder="Ask anything..." aria-label="Pesan" rows="2"></textarea><div class="bar"><button id="plus" title="Lampirkan file atau foto" aria-label="Lampirkan file atau foto">＋</button><button id="gear" title="Pengaturan chat dan build" aria-label="Pengaturan chat dan build"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg></button><button id="link" aria-controls="linkPanel" aria-expanded="false" title="Tautkan repositori GitHub / GitLab" aria-label="Tautkan repositori GitHub atau GitLab"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 0 0-7.07-7.07L10.7 5.24"/><path d="M14 11a5 5 0 0 0-7.07 0L5.51 12.4a5 5 0 0 0 7.07 7.07l.71-.71"/></svg></button><div id="linkPanel" class="connection-tray" role="group" aria-label="Connections" aria-hidden="true" inert><div class="conn" title="GitHub"><span class="conn-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8a11.3 11.3 0 0 0-3.57 22.02c.57.1.77-.25.77-.54v-2.1c-3.15.69-3.81-1.34-3.81-1.34-.51-1.3-1.26-1.65-1.26-1.65-1.03-.71.08-.7.08-.7 1.14.08 1.74 1.17 1.74 1.17 1.01 1.73 2.65 1.23 3.29.94.1-.73.4-1.23.72-1.51-2.51-.29-5.15-1.26-5.15-5.6 0-1.24.44-2.25 1.16-3.04-.12-.28-.5-1.44.11-3 0 0 .95-.31 3.11 1.16a10.8 10.8 0 0 1 5.66 0c2.16-1.47 3.11-1.16 3.11-1.16.61 1.56.23 2.72.11 3 .72.79 1.16 1.8 1.16 3.04 0 4.35-2.64 5.3-5.17 5.59.41.36.77 1.05.77 2.1v3.1c0 .3.2.65.78.54A11.3 11.3 0 0 0 12 .8Z"/></svg></span><button class="switch" id="ghConnect" role="switch" aria-checked="false" title="Hubungkan GitHub" aria-label="Hubungkan GitHub"><i></i></button></div><div class="conn" title="GitLab"><span class="conn-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#e24329" d="m12 22 4.42-13.6H7.58Z"/><path fill="#fc6d26" d="M12 22 2.1 8.4h5.48L12 22Zm0 0 9.9-13.6h-5.48L12 22Z"/><path fill="#fca326" d="M2.1 8.4.65 12.86a1 1 0 0 0 .36 1.12L12 22 2.1 8.4Zm19.8 0 1.45 4.46a1 1 0 0 1-.36 1.12L12 22l9.9-13.6Z"/><path fill="#e24329" d="m2.1 8.4 1.86-5.72c.1-.32.56-.32.66 0L7.58 8.4H2.1Zm19.8 0-1.86-5.72c-.1-.32-.56-.32-.66 0L16.42 8.4h5.48Z"/></svg></span><button class="switch" id="glConnect" role="switch" aria-checked="false" title="Hubungkan GitLab" aria-label="Hubungkan GitLab"><i></i></button></div><span class="sr-only" id="linkState" role="status">Belum ada akun tertaut.</span></div><span class="spacer"></span><button id="mic" title="Dikte" aria-label="Mulai dikte"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></button><button class="send" id="send" title="Kirim" aria-label="Kirim pesan">↑</button></div></div>
-<div class="oauth-notice" id="oauthNotice" role="status" hidden><p id="oauthMessage"></p><a id="oauthContinue" target="_blank" rel="opener" hidden>Lanjutkan otorisasi</a><button id="oauthCancel" hidden>Batalkan</button></div>
+<div class="oauth-notice" id="oauthNotice" role="status" hidden><p id="oauthMessage"></p><a id="oauthContinue" target="_blank" rel="opener" hidden>Lanjutkan otorisasi</a><button id="oauthCancel" hidden>Batalkan</button><button id="oauthRetry" hidden>Coba hubungkan kembali</button></div>
 <div class="pills" id="pills"><button class="pill" data-fill="/streamlit+github ">/streamlit+github</button><button class="pill" data-fill="/html ">/html</button><button class="pill" data-send="Beri aku beberapa ide aplikasi berguna yang bisa dibuat." data-mode="chat">ide aplikasi berguna</button><button class="pill" data-fill="Buatkan rencana untuk ">Rencana</button></div>
 <input id="file" type="file" multiple><input id="camera" type="file" accept="image/*" capture="environment"></div>
 <script type="text/plain" id="chat-ui-src">
@@ -515,49 +515,102 @@ function navigateOAuth(url){
   if(!oauthPopup||oauthPopup.closed)return false;
   try{oauthPopup.location.href=url;oauthNavigated=url;return true}catch(err){return false}
 }
+// BroadcastChannel survives COOP/noopener separation. It is same-origin and
+// scoped to the unpredictable OAuth state; only the original server session
+// can exchange the code with its PKCE verifier. No tokens/verifiers are stored.
+let oauthChannel=null,oauthChannelState='',oauthRetryTimer=null,oauthRelayAttempts=0,oauthAcknowledged='';
+function stopOAuthRetry(){if(oauthRetryTimer!==null){clearInterval(oauthRetryTimer);oauthRetryTimer=null}}
+function closeOAuthChannel(){stopOAuthRetry();if(oauthChannel)oauthChannel.close();oauthChannel=null;oauthChannelState=''}
+function acknowledgeOAuth(state){
+  const callback=repoArgs.oauth_callback;
+  if(!callback||callback.state!==state)return;
+  oauthAcknowledged=state;stopOAuthRetry();$('oauthRetry').hidden=true;
+  setText($('oauthMessage'),'Hasil otorisasi telah dikirim. Kembali ke tab AOGx Build asal.');
+  try{window.parent.history.replaceState(null,'',window.parent.location.pathname);window.parent.close()}catch(err){}
+  resize();
+}
+function receiveOAuth(params,ack){
+  if(!params||!repoArgs.oauth_state||params.state!==repoArgs.oauth_state||!(params.code||params.error))return;
+  // Acknowledge retries too, but never submit the one-use code twice.
+  ack();
+  if(oauthReceived===params.state)return;
+  oauthReceived=params.state;act({action:'oauth_callback',params});
+}
+function ensureOAuthChannel(state){
+  if(state===oauthChannelState&&oauthChannel)return;
+  closeOAuthChannel();
+  if(typeof state!=='string'||!state||state.length>128)return;
+  try{
+    oauthChannel=new BroadcastChannel('aogi-oauth-'+state);oauthChannelState=state;
+    oauthChannel.onmessage=e=>{
+      const data=e.data;
+      if(!data||oauthChannelState!==state)return;
+      if(data.type==='aogi:oauth-callback')receiveOAuth(data.params,()=>{
+        if(oauthChannel)oauthChannel.postMessage({type:'aogi:oauth-ack',state});
+      });
+      else if(data.type==='aogi:oauth-ack')acknowledgeOAuth(data.state);
+    };
+  }catch(err){oauthChannel=null;oauthChannelState=''}
+}
+function relayOAuth(){
+  const callback=repoArgs.oauth_callback;
+  if(!callback||oauthAcknowledged===callback.state)return;
+  const message={type:'aogi:oauth-callback',params:callback};
+  try{const opener=window.parent.opener;if(opener&&!opener.closed)opener.postMessage(message,window.location.origin)}catch(err){}
+  try{if(oauthChannel)oauthChannel.postMessage(message)}catch(err){}
+  oauthRelayAttempts++;
+  if(oauthRelayAttempts>=12){
+    stopOAuthRetry();$('oauthRetry').hidden=false;
+    setText($('oauthMessage'),'Belum ada respons dari sesi chat asal. Pastikan tab asal masih terbuka di browser dan domain yang sama, lalu tekan Coba hubungkan kembali. Jika tab asal sudah direfresh atau ditutup, mulai otorisasi baru dari sana.');resize();
+  }
+}
+function startOAuthRelay(callback){
+  const signature=JSON.stringify(callback);
+  if(oauthRelayed===signature)return;
+  oauthRelayed=signature;oauthRelayAttempts=0;stopOAuthRetry();
+  if(oauthAcknowledged===callback.state)return;
+  setText($('oauthMessage'),'Menghubungkan hasil otorisasi ke sesi chat asal…');
+  relayOAuth();oauthRetryTimer=setInterval(relayOAuth,1000);
+}
 function syncOAuth(){
   const callback=repoArgs.oauth_callback;
   const url=String(repoArgs.oauth_url||'');
   const notice=$('oauthNotice'),link=$('oauthContinue');
   const hasCallback=callback&&typeof callback==='object'&&(callback.code||callback.error);
   notice.hidden=!url&&!hasCallback;link.hidden=!url;$('oauthCancel').hidden=!url;
+  $('oauthRetry').hidden=true;
   if(hasCallback){
-    let opener=null;try{opener=window.parent.opener}catch(err){}
-    if(opener&&!opener.closed){
-      setText($('oauthMessage'),'Mengembalikan hasil otorisasi ke tab AOGx Build…');
-      const signature=JSON.stringify(callback);
-      if(oauthRelayed!==signature){oauthRelayed=signature;opener.postMessage({type:'aogi:oauth-callback',params:callback},window.location.origin)}
-    }else setText($('oauthMessage'),'Tab AOGx Build asal tidak ditemukan. Kembali ke tab asal dan ulangi melalui tombol Lanjutkan otorisasi; jangan tutup tab asal.');
+    ensureOAuthChannel(callback.state);startOAuthRelay(callback);
+    if(oauthRelayAttempts>=12&&oauthAcknowledged!==callback.state)$('oauthRetry').hidden=false;
   }else if(url){
+    // Listen before navigating the provider tab, including noopener callbacks.
+    ensureOAuthChannel(repoArgs.oauth_state);
     const label=repoArgs.oauth_host==='gitlab'?'GitLab':'GitHub';
     setText($('oauthMessage'),'Selesaikan otorisasi '+label+' di tab baru. Jika tidak terbuka, tekan Lanjutkan. Kolom chat tetap bisa digunakan.');
     link.href=url;link.textContent='Lanjutkan ke '+label;
     if(oauthNavigated!==url)navigateOAuth(url);
-  }else if(oauthNavigated||repoArgs.oauth_unavailable){
-    try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}
-    oauthPopup=null;oauthNavigated='';oauthReceived='';
+  }else{
+    closeOAuthChannel();
+    if(oauthNavigated||repoArgs.oauth_unavailable){
+      try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}
+      oauthPopup=null;oauthNavigated='';oauthReceived='';
+    }
   }
 }
+$('oauthRetry').onclick=()=>{oauthRelayed='';$('oauthRetry').hidden=true;startOAuthRelay(repoArgs.oauth_callback)};
 $('oauthContinue').onclick=e=>{reserveOAuthTab();if(navigateOAuth(String(repoArgs.oauth_url||'')))e.preventDefault()};
-$('oauthCancel').onclick=()=>{try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}oauthPopup=null;oauthNavigated='';act({action:'cancel_oauth'})};
+$('oauthCancel').onclick=()=>{closeOAuthChannel();try{if(oauthPopup&&!oauthPopup.closed)oauthPopup.close()}catch(err){}oauthPopup=null;oauthNavigated='';act({action:'cancel_oauth'})};
+window.addEventListener('pagehide',closeOAuthChannel);
 window.addEventListener('message',e=>{
   if(e.origin!==window.location.origin)return;
   if(e.data&&e.data.type==='aogi:oauth-callback'){
-    const params=e.data.params;
-    if(!params||!repoArgs.oauth_state||params.state!==repoArgs.oauth_state)return;
-    // Callback code runs inside the popup's composer iframe, not its top window.
+    // postMessage still enforces window-source checks; channel messages instead
+    // rely on browser-enforced origin isolation + state-scoped channel + server PKCE.
     try{if(oauthPopup&&e.source!==oauthPopup&&(!e.source||e.source.top!==oauthPopup))return}catch(err){return}
-    if(oauthReceived===params.state)return;
-    oauthReceived=params.state;
-    act({action:'oauth_callback',params});
-    try{e.source.postMessage({type:'aogi:oauth-ack',state:params.state},e.origin)}catch(err){}
+    receiveOAuth(e.data.params,()=>{try{e.source.postMessage({type:'aogi:oauth-ack',state:e.data.params.state},e.origin)}catch(err){}});
   }else if(e.data&&e.data.type==='aogi:oauth-ack'){
-    const callback=repoArgs.oauth_callback;
     let opener=null;try{opener=window.parent.opener}catch(err){}
-    if(callback&&callback.state===e.data.state&&opener&&e.source===opener){
-      try{window.parent.history.replaceState(null,'',window.parent.location.pathname);window.parent.close()}catch(err){}
-      setText($('oauthMessage'),'Hasil otorisasi telah dikirim. Kembali ke tab AOGx Build asal.');
-    }
+    if(opener&&e.source===opener)acknowledgeOAuth(e.data.state);
   }
 });
 function setText(el,text){el.textContent=text;el.title=text}

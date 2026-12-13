@@ -51,5 +51,21 @@ const assert=require('assert');
  await fallbackPopup.click('#approve');
  await frame.waitForFunction(()=>document.getElementById('glConnect').getAttribute('aria-checked')==='true',{timeout:30000});
  console.log('PASS blocked popup recovered via visible continue link and connected original session');
+ await new Promise(r=>setTimeout(r,700));
+ await frame.click('#link');await new Promise(r=>setTimeout(r,450));await frame.click('#glConnect');
+ await frame.waitForFunction(()=>!document.getElementById('repoBar').classList.contains('show'),{timeout:30000});
+ await new Promise(r=>setTimeout(r,700));
+ // Real COOP separation, not only a mocked opener property.
+ await fetch('http://localhost:8503/test/enable-coop');
+ const isolatedPopupPromise=new Promise(resolve=>page.once('popup',resolve));
+ await frame.click('#link');await new Promise(r=>setTimeout(r,450));await frame.click('#glConnect');
+ const isolatedPopup=await Promise.race([isolatedPopupPromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Isolated popup missing')),10000))]);
+ await isolatedPopup.waitForSelector('#approve',{timeout:30000});
+ assert.equal(await isolatedPopup.evaluate(()=>window.opener),null);
+ console.log('PASS provider COOP severs opener in real Chromium');
+ await isolatedPopup.click('#approve');
+ await frame.waitForFunction(()=>document.getElementById('glConnect').getAttribute('aria-checked')==='true',{timeout:30000});
+ assert(await frame.$eval('#text',el=>el.getBoundingClientRect().height>0));
+ console.log('PASS opener-less callback connects original session through BroadcastChannel with chat intact');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
