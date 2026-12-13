@@ -27,7 +27,14 @@ const assert=require('assert');
         await page.click('#repoPick');
         const menu=await page.evaluate(()=>{const m=document.getElementById('repos').getBoundingClientRect(),b=document.querySelector('.box').getBoundingClientRect();return m.left>=b.left&&m.right<=b.right&&m.bottom<=b.bottom});
         assert(menu,'Dropdown must stay inside composer');await page.click('#repoPick');
+        await page.click('#repoSettings');
+        const settings=await page.evaluate(()=>{const m=document.getElementById('repoMenu').getBoundingClientRect(),b=document.querySelector('.box').getBoundingClientRect();return m.left>=b.left&&m.right<=b.right&&m.bottom<=b.bottom&&document.getElementById('repoMenu').classList.contains('open')&&!document.getElementById('settings').classList.contains('open')});
+        assert(settings,'Gear opens a contained repository menu, not chat settings');
+        await new Promise(r=>setTimeout(r,180));
         if(process.env.UI_SCREENSHOT_DIR)await page.screenshot({path:`${process.env.UI_SCREENSHOT_DIR}/composer-${width}-${working?'working':'ready'}.png`});
+        await page.click('#repoManage');
+        assert(await page.$eval('#repos',el=>el.classList.contains('open')));
+        await page.click('#repoPick');
       }
       console.log(`PASS ${width}px: full selectors before chat, compact working branch after chat, contained dropdowns, no overflow`);
       await page.close();

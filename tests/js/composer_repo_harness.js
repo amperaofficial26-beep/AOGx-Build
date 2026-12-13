@@ -96,10 +96,19 @@ async function main() {
   check("status repo terlihat", $("status").textContent.includes("terhubung"), $("status").textContent);
 
   check("header awal memakai dua dropdown lebar", !$("repoBar").classList.contains('working') && $("repoPick").querySelector('.chevron') && $("branchPick").querySelector('.chevron'));
-  check("menu repo berada di dalam kotak tepat setelah header", $("repos").parentElement===doc.querySelector('.box') && $("repoBar").nextElementSibling===$("repos"));
-  check("pengaturan build di header membuka panel",!!$("repoSettings"));
+  check("menu repo berada di dalam kotak tepat setelah header", $("repos").parentElement===doc.querySelector('.box') && $("repoBar").nextElementSibling===$("repoMenu"));
+  check("pengaturan repo di header memakai gerigi",!!$("repoSettings").querySelector("circle") && $("repoSettings").getAttribute("aria-haspopup")==="menu");
   $("repoSettings").click();
-  check("tombol pengaturan header berfungsi",$("settings").classList.contains('open'));
+  check("gerigi membuka menu repo bukan mode chat",$("repoMenu").classList.contains('open') && !$("settings").classList.contains('open'));
+  check("menu sama dengan referensi",$("repoManage").textContent.includes('Manage repositories') && $("repoDisconnect").textContent.includes('Disconnect'));
+  $("repoManage").click();
+  check("Manage repositories membuka daftar pilihan",$("repos").classList.contains('open') && !$("repoMenu").classList.contains('open'));
+  $("repoRefresh").click();
+  check("refresh repositori mengirim aksi server",componentValues().some(v=>v.action==='refresh_repos'));
+  $("repoSettings").click();$("repoDisconnect").click();
+  check("Disconnect di menu memutus akun",componentValues().some(v=>v.action==='disconnect'));
+  $("repoSettings").click();doc.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  check("Escape menu mengembalikan fokus ke gerigi",!$("repoMenu").classList.contains('open') && doc.activeElement===$("repoSettings"));
   $("repoClear").click();
   check("tombol x menghapus pilihan bukan disconnect",componentValues().some(v=>v.action==='clear_repo'));
 
@@ -206,16 +215,27 @@ async function main() {
   check("animasi stagger GitLab tertunda setelah GitHub", css.includes(".conn:nth-child(2)") && css.includes("transition-delay:130ms"));
   check("reduced-motion dihormati", css.includes("prefers-reduced-motion:reduce") && css.includes("transition:none;transition-delay:0s"));
 
+  window.eval('if(oauthPopup)oauthPopup.close();oauthPopup=null;stopOAuthNavigation()');
+  let clock=10000,timerId=0;const scheduled=new Map();
+  window.Date.now=()=>clock;
+  window.setTimeout=(fn,ms)=>{const id=++timerId;scheduled.set(id,{fn,at:clock+ms});return id};
+  window.clearTimeout=id=>scheduled.delete(id);
+  function advance(ms){clock+=ms;for(const [id,t] of [...scheduled])if(t.at<=clock){scheduled.delete(id);t.fn()}}
+
   // 8. OAuth: reserve inside the click, then navigate from subsequent props.
   $("link").click();
   $("glConnect").click();
   const popup=popups[popups.length-1];
   check("toggle membuka tab secara sinkron sebelum respons server", !!popup && popup.location.href==='about:blank');
-  check("tab tunggu berisi logo AOGx dan glow bukan halaman putih teks",popup.document.markup.includes('auth-logo') && popup.document.markup.includes('auth-flow') && popup.document.markup.includes('aogx-logo-white.png'));
+  check("tab tunggu berisi logo AOGx dan glow bukan halaman putih teks",popup.document.markup.includes('auth-logo') && popup.document.markup.includes('auth-flow') && popup.document.markup.includes('Menghubungkan....') && popup.document.markup.includes('aogx-logo-white.png'));
   render({repo_connected:false});
   check("render sementara tidak menutup tab OAuth yang sedang disiapkan", !popup.closed);
   const oauth={oauth_url:'https://gitlab.com/oauth/authorize?state=st-test',oauth_state:'st-test',oauth_host:'gitlab'};
   render(oauth);
+  check("URL tidak melewati jeda loading lima detik",popup.location.href==='about:blank');
+  advance(4999);
+  check("loading masih terlihat sebelum lima detik",popup.location.href==='about:blank');
+  advance(1);
   check("URL server menavigasikan tab yang dipesan, bukan halaman chat", popup.location.href===oauth.oauth_url && window.location.pathname.includes('/component/'));
   check("fallback otorisasi terlihat dan dapat diklik", !$("oauthNotice").hidden && !$("oauthContinue").hidden && $("oauthContinue").href===oauth.oauth_url);
   check("input tetap ada saat OAuth tertunda", !!$("text") && !!$("send"));
@@ -242,9 +262,15 @@ async function main() {
   check("popup diblokir tetap menampilkan tautan lanjut, chat tidak hilang",!$("oauthNotice").hidden && $("oauthContinue").textContent.includes('GitHub') && !!$("text"));
   blockPopup=false;
   $("oauthContinue").click();
+  check("tautan lanjut juga menampilkan loading lima detik",popups[popups.length-1].location.href==='about:blank');
+  advance(5000);
   check("tautan lanjut mencoba membuka kembali dari klik pengguna",popups[popups.length-1].location.href===oauth.oauth_url);
   render({});
   check("pemberitahuan bersih sesudah OAuth selesai",$("oauthNotice").hidden);
+  $("link").click();$("ghConnect").click();render(oauth);const cancelledPopup=popups[popups.length-1];
+  $("oauthCancel").click();advance(5000);
+  check("batalkan saat loading tidak membuka provider terlambat",cancelledPopup.closed && cancelledPopup.location.href==='about:blank' && scheduled.size===0);
+  render({});
 
   // 9. Same-origin state-scoped channel works even if COOP removes opener.
   const priorCount=count();
