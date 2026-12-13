@@ -346,6 +346,9 @@ def handle_repo_action(submission: dict[str, Any]) -> bool:
     elif action == "disconnect":
         disconnect_repo()
         st.rerun()
+    elif action == "clear_repo":
+        state.update({"repo": "", "branches": [], "base_branch": "", "new_branch": "", "note": "Pilihan repositori dihapus. Akun tetap terhubung."})
+        st.rerun()
     elif not repo_connected():
         state["note"] = "Hubungkan akun GitHub atau GitLab lebih dulu lewat ikon tautan."
         st.rerun()

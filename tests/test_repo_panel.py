@@ -495,3 +495,15 @@ def test_foreign_error_cannot_cancel_legitimate_attempt(monkeypatch):
     app.run()
     assert not app.session_state["ok"]
     assert app.session_state["aogi_oauth_state"] == "legitimate"
+
+
+def test_clear_repo_selection_preserves_connected_account(monkeypatch):
+    monkeypatch.setattr("streamlit.rerun", lambda *a, **k: None)
+    app = AppTest.from_string(_panel_script("handle_repo_action({'action': 'clear_repo'})\n"))
+    app.session_state["aogi_repo"] = {**CONNECTED_STATE, "repo": "ampera/kasir", "base_branch": "main", "new_branch": "aogi/test"}
+    app.run()
+    assert not app.exception
+    state = app.session_state["aogi_repo"]
+    assert state["token"] == CONNECTED_STATE["token"]
+    assert state["login"] == "ampera" and state["repos"] == CONNECTED_STATE["repos"]
+    assert state["repo"] == state["base_branch"] == state["new_branch"] == ""

@@ -49,7 +49,7 @@ async function main() {
       };
       window.open=()=>{
         if(blockPopup)return null;
-        const popup={closed:false,location:{href:'about:blank'},document:{title:'',body:{textContent:''}},close(){this.closed=true},postMessage(message){this.lastMessage=message}};
+        const popup={closed:false,location:{href:'about:blank'},document:{title:'',body:{textContent:''},open(){},write(markup){this.markup=markup},close(){}},close(){this.closed=true},postMessage(message){this.lastMessage=message}};
         popups.push(popup);return popup;
       };
       window.postMessage = (message) => sent.push(message);
@@ -95,6 +95,14 @@ async function main() {
   check("chip branch menampilkan branch sumber", $("branchPick").textContent.includes("dev"), $("branchPick").textContent);
   check("status repo terlihat", $("status").textContent.includes("terhubung"), $("status").textContent);
 
+  check("header awal memakai dua dropdown lebar", !$("repoBar").classList.contains('working') && $("repoPick").querySelector('.chevron') && $("branchPick").querySelector('.chevron'));
+  check("menu repo berada di dalam kotak tepat setelah header", $("repos").parentElement===doc.querySelector('.box') && $("repoBar").nextElementSibling===$("repos"));
+  check("pengaturan build di header membuka panel",!!$("repoSettings"));
+  $("repoSettings").click();
+  check("tombol pengaturan header berfungsi",$("settings").classList.contains('open'));
+  $("repoClear").click();
+  check("tombol x menghapus pilihan bukan disconnect",componentValues().some(v=>v.action==='clear_repo'));
+
   // 3. Klik chip repo → panel daftar repo; klik opsi → action pick_repo.
   $("repoPick").click();
   check("panel repo terbuka", $("repos").classList.contains("open"));
@@ -136,6 +144,10 @@ async function main() {
   });
   check("branch baru tampil", !$("repoNew").hidden && $("repoNew").textContent.includes("aogi/kalkulator-1210-1445"), $("repoNew").textContent);
   check("pemilih branch disembunyikan saat branch baru ada", $("branchPick").hidden);
+  check("header branch kerja memakai breadcrumb ringkas",$("repoBar").classList.contains('working') && $("repoLabel").textContent==='kalkulator' && $("repoPick").title==='ampera/kalkulator');
+  check("breadcrumb memakai logo layanan",$("repoPick").querySelector('svg').classList.contains('host-mark'));
+  render({show_pills:false,repo_connected:true,repo_selected:'ampera/kalkulator',repo_host:'GitHub',branch_selected:'dev',repo_options:['ampera/kalkulator'],branch_options:['dev','main']});
+  check("sesudah chat sebelum build menampilkan branch sumber",$("repoBar").classList.contains('working') && !$("branchPick").hidden && $("branchLabel").textContent==='dev');
 
   // 6. Inline tray: logo + toggle sejajar dengan toolbar, bukan panel overlay.
   $("link").click();
@@ -199,6 +211,7 @@ async function main() {
   $("glConnect").click();
   const popup=popups[popups.length-1];
   check("toggle membuka tab secara sinkron sebelum respons server", !!popup && popup.location.href==='about:blank');
+  check("tab tunggu berisi logo AOGx dan glow bukan halaman putih teks",popup.document.markup.includes('auth-logo') && popup.document.markup.includes('auth-flow') && popup.document.markup.includes('aogx-logo-white.png'));
   render({repo_connected:false});
   check("render sementara tidak menutup tab OAuth yang sedang disiapkan", !popup.closed);
   const oauth={oauth_url:'https://gitlab.com/oauth/authorize?state=st-test',oauth_state:'st-test',oauth_host:'gitlab'};
@@ -266,6 +279,7 @@ async function main() {
   openerlessPeer.close();
   render({oauth_callback:{code:'callback-code',state:'missing-session'}});
   for(let i=0;i<12;i++)window.eval('relayOAuth()');
+  check("callback loading punya logo dan tombol retry di overlay",!!doc.querySelector('#aogxAuthLoading .auth-logo') && !doc.querySelector('#aogxAuthLoading .auth-retry').hidden);
   check("timeout tanpa sesi memberi instruksi bukan sukses palsu",!$("oauthRetry").hidden && $("oauthMessage").textContent.includes('Belum ada respons'));
   $("oauthRetry").click();
   check("tombol retry memulai pengiriman ulang terbatas",$("oauthRetry").hidden && window.eval('oauthRelayAttempts')===1);
