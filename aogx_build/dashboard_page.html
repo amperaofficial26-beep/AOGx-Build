@@ -1,0 +1,719 @@
+<style>
+  /* ===== Dashboard AOGx — halaman penuh tanpa sisa padding Streamlit ===== */
+  [data-testid="stMainBlockContainer"]{max-width:none!important;width:100%!important;padding:0!important}
+  .st-key-aogx_dashboard_cta{display:none!important}
+  .aogi-dash{position:relative;width:100%;overflow-x:clip;background:
+    radial-gradient(90% 55% at 82% -6%,rgba(139,92,246,.16),transparent 60%),
+    radial-gradient(70% 45% at 6% 18%,rgba(34,211,238,.08),transparent 62%),
+    #080c17;color:#eef2ff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-synthesis:none;-webkit-font-smoothing:antialiased}
+  .aogi-dash *,.aogi-dash *::before,.aogi-dash *::after{box-sizing:border-box}
+  .aogi-dash h1,.aogi-dash h2,.aogi-dash h3,.aogi-dash p,.aogi-dash blockquote{margin:0}
+  .aogi-dash button{font:inherit;cursor:pointer}
+  .aogi-wrap{width:min(1180px,calc(100% - clamp(32px,7vw,110px)));margin:0 auto}
+
+  /* ===== Scroll progress indicator ===== */
+  .aogi-sprogress{position:fixed;top:0;left:0;right:0;height:3px;z-index:9999;pointer-events:none;background:rgba(255,255,255,.05)}
+  .aogi-sprogress i{display:block;height:100%;transform:scaleX(0);transform-origin:left center;
+    background:linear-gradient(90deg,#8b5cf6,#22d3ee 55%,#67e8f9);box-shadow:0 0 12px rgba(139,92,246,.75)}
+
+  /* ===== Umum ===== */
+  .aogi-eyebrow{display:inline-flex;align-items:center;gap:8px;color:#22d3ee;font-size:.66rem;font-weight:800;
+    letter-spacing:.18em;text-transform:uppercase}
+  .aogi-eyebrow::before{content:"";width:22px;height:2px;border-radius:2px;background:linear-gradient(90deg,#22d3ee,#8b5cf6)}
+  .aogi-grad{background:linear-gradient(100deg,#c4b5fd,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .aogi-lead{color:#8b98b3;line-height:1.8;font-size:clamp(.92rem,1.25vw,1.02rem)}
+  .aogi-section{position:relative;padding:clamp(72px,10vw,132px) 0}
+  .aogi-h2{font-size:clamp(1.75rem,3.6vw,2.9rem);line-height:1.12;letter-spacing:-.045em;margin:14px 0 18px}
+  .aogi-sub{max-width:640px;color:#8b98b3;line-height:1.8;font-size:.95rem}
+
+  /* Reveal on scroll */
+  .js .aogi-reveal{opacity:0;transform:translateY(30px) scale(.985);
+    transition:opacity .85s ease,transform .85s cubic-bezier(.22,1,.36,1)}
+  .js .aogi-reveal.in{opacity:1;transform:none}
+
+  /* ===== Tombol ===== */
+  .aogi-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 26px;border-radius:14px;
+    border:1px solid rgba(255,255,255,.12);color:#eef2ff;background:rgba(255,255,255,.04);font-weight:750;font-size:.86rem;
+    letter-spacing:.01em;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease,background .22s ease}
+  .aogi-btn:hover{transform:translateY(-3px);border-color:rgba(139,92,246,.55);box-shadow:0 16px 40px rgba(0,0,0,.35)}
+  .aogi-btn span{transition:transform .22s ease}
+  .aogi-btn:hover span{transform:translateX(4px)}
+  .aogi-btn-primary{position:relative;overflow:hidden;border-color:transparent;color:#fff;
+    background:linear-gradient(135deg,#7c3aed,#5b5bd6 55%,#0ea5e9);box-shadow:0 12px 34px rgba(124,58,237,.35)}
+  .aogi-btn-primary::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.32),transparent 70%);
+    transform:translateX(-120%);transition:transform .6s ease}
+  .aogi-btn-primary:hover::after{transform:translateX(120%)}
+  .aogi-btn-big{padding:17px 38px;font-size:.98rem;border-radius:16px}
+  .aogi-btn-ghost{background:transparent}
+
+  /* ===== HERO ===== */
+  .aogi-hero{position:relative;min-height:clamp(620px,94vh,920px);display:flex;align-items:center;padding:clamp(84px,11vh,130px) 0 60px;overflow:clip}
+  .aogi-hero-bg{position:absolute;inset:-12% -4%;z-index:0}
+  .aogi-hero-bg img{width:100%;height:100%;object-fit:cover;opacity:.34;filter:saturate(1.15) contrast(1.05)}
+  .aogi-hero-bg::after{content:"";position:absolute;inset:0;background:
+    linear-gradient(180deg,rgba(8,12,23,.55),rgba(8,12,23,.2) 35%,rgba(8,12,23,.92) 92%,#080c17),
+    radial-gradient(65% 60% at 50% 42%,transparent,rgba(8,12,23,.55))}
+  .aogi-orb{position:absolute;border-radius:50%;filter:blur(6px);z-index:1;pointer-events:none}
+  .aogi-orb-1{width:340px;height:340px;top:6%;right:6%;background:radial-gradient(circle at 32% 32%,rgba(139,92,246,.32),transparent 66%);
+    animation:floaty 11s ease-in-out infinite}
+  .aogi-orb-2{width:260px;height:260px;bottom:10%;left:4%;background:radial-gradient(circle at 60% 40%,rgba(34,211,238,.22),transparent 66%);
+    animation:floaty 13s ease-in-out infinite reverse}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-26px)}}
+  .aogi-hero-inner{position:relative;z-index:2;display:grid;grid-template-columns:1.08fr .92fr;gap:clamp(28px,5vw,64px);align-items:center}
+  .aogi-hero-copy{display:grid;gap:22px;justify-items:start}
+  .aogi-h1{font-size:clamp(2.35rem,5.2vw,4.15rem);line-height:1.04;letter-spacing:-.055em;font-weight:850}
+  .aogi-h1 small{display:block;font-size:.42em;font-weight:700;letter-spacing:-.02em;color:#8b98b3;margin-top:12px;line-height:1.5}
+  .aogi-cta-row{display:flex;flex-wrap:wrap;gap:14px}
+  .aogi-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+  .aogi-chip{display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border-radius:999px;border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.035);color:#b7bfd6;font-size:.72rem;font-weight:650}
+  .aogi-chip i{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.8)}
+
+  /* Logo + garis glow yang berjalan mengikuti pola logo */
+  .aogi-logo-wrap{position:relative;width:112px;height:112px}
+  .aogi-logo{width:112px;height:112px;display:block;border-radius:28px;
+    filter:drop-shadow(0 18px 42px rgba(124,58,237,.45))}
+  .aogi-logo-halo{position:absolute;inset:-26px;border-radius:44px;pointer-events:none;
+    background:radial-gradient(circle,rgba(139,92,246,.34),transparent 66%);animation:halo 3.4s ease-in-out infinite}
+  @keyframes halo{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.1)}}
+
+  .aogi-hero-art{position:relative;justify-self:end;width:min(520px,100%)}
+  .aogi-hero-art .aogi-art-frame{position:relative;border-radius:26px;overflow:hidden;border:1px solid rgba(139,92,246,.3);
+    box-shadow:0 40px 110px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.05),0 0 90px rgba(139,92,246,.22)}
+  .aogi-hero-art img{width:100%;display:block;aspect-ratio:16/10.4;object-fit:cover}
+  .aogi-hero-art .aogi-art-frame::after{content:"";position:absolute;inset:0;background:linear-gradient(215deg,rgba(139,92,246,.18),transparent 45%)}
+  .aogi-art-ring{position:absolute;inset:-1px;border-radius:26px;pointer-events:none;
+    background:linear-gradient(120deg,transparent 30%,rgba(103,232,249,.5),transparent 70%);opacity:.35;
+    mix-blend-mode:screen;animation:ringShift 7s linear infinite}
+  @keyframes ringShift{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+  .aogi-hero-fade{position:absolute;left:0;right:0;bottom:0;height:120px;z-index:3;background:linear-gradient(180deg,transparent,#080c17)}
+
+  /* ===== Marquee ===== */
+  .aogi-marquee{position:relative;overflow:hidden;border-top:1px solid rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.07);
+    padding:20px 0;background:rgba(255,255,255,.015)}
+  .aogi-marquee-track{display:flex;gap:38px;width:max-content;animation:marquee 26s linear infinite;align-items:center}
+  .aogi-marquee span{font-size:.82rem;font-weight:800;letter-spacing:.34em;text-transform:uppercase;color:rgba(196,181,253,.5);white-space:nowrap}
+  .aogi-marquee i{color:#22d3ee;font-style:normal;font-size:.7rem}
+  @keyframes marquee{to{transform:translateX(-50%)}}
+
+  /* ===== Tentang ===== */
+  .aogi-grid-2{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(30px,5vw,70px);align-items:center}
+  .aogi-about-copy p{margin-top:16px}
+  .aogi-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:30px}
+  .aogi-stat{padding:16px 14px;border-radius:16px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(160deg,rgba(139,92,246,.1),rgba(255,255,255,.02))}
+  .aogi-stat b{display:block;font-size:1.45rem;letter-spacing:-.03em}
+  .aogi-stat small{display:block;color:#64718b;font-size:.62rem;letter-spacing:.09em;text-transform:uppercase;margin-top:6px;font-weight:750}
+  .aogi-media{position:relative}
+  .aogi-media .aogi-media-frame{position:relative;border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,.09);
+    box-shadow:0 34px 90px rgba(0,0,0,.5)}
+  .aogi-media img{width:100%;display:block;aspect-ratio:16/11;object-fit:cover}
+  .aogi-media .aogi-media-frame::after{content:"";position:absolute;inset:0;background:linear-gradient(200deg,rgba(34,211,238,.14),transparent 52%)}
+  .aogi-media-badge{position:absolute;right:-12px;bottom:-16px;display:flex;align-items:center;gap:10px;padding:14px 18px;border-radius:16px;
+    background:rgba(15,19,34,.92);border:1px solid rgba(139,92,246,.35);box-shadow:0 20px 50px rgba(0,0,0,.45);backdrop-filter:blur(12px)}
+  .aogi-media-badge b{font-size:.78rem}
+  .aogi-media-badge small{display:block;color:#64718b;font-size:.62rem;margin-top:2px}
+
+  /* ===== Cara Kerja: steps dengan garis scrub ===== */
+  .aogi-steps{position:relative;margin-top:54px;display:grid;gap:30px;padding-left:clamp(26px,4vw,54px)}
+  .aogi-steps-line{position:absolute;left:8px;top:8px;bottom:8px;width:2px;border-radius:2px;background:rgba(255,255,255,.08)}
+  .aogi-steps-fill{position:absolute;inset:0;border-radius:2px;transform:scaleY(0);transform-origin:top center;
+    background:linear-gradient(180deg,#8b5cf6,#22d3ee);box-shadow:0 0 14px rgba(139,92,246,.6)}
+  .aogi-step{position:relative;display:grid;grid-template-columns:auto 1fr;gap:clamp(16px,2.6vw,30px);align-items:start;
+    padding:clamp(18px,2.6vw,26px);border-radius:20px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.022);
+    transition:border-color .5s ease,background .5s ease,transform .5s ease}
+  .aogi-step::before{content:"";position:absolute;left:calc(-1 * clamp(26px,4vw,54px) + 4px);top:34px;width:11px;height:11px;border-radius:50%;
+    background:#232c44;border:2px solid #3a476b;transition:background .45s ease,box-shadow .45s ease,border-color .45s ease}
+  .aogi-step.active{border-color:rgba(139,92,246,.4);background:linear-gradient(160deg,rgba(139,92,246,.1),rgba(255,255,255,.02))}
+  .aogi-step.active::before{background:#8b5cf6;border-color:#c4b5fd;box-shadow:0 0 16px rgba(139,92,246,.8)}
+  .aogi-step-num{font-size:.8rem;font-weight:850;letter-spacing:.12em;color:#22d3ee;padding-top:3px}
+  .aogi-step h3{font-size:1.12rem;letter-spacing:-.025em;margin-bottom:8px}
+  .aogi-step p{color:#8b98b3;line-height:1.75;font-size:.86rem}
+
+  /* ===== Alur Kerja: pinned horizontal scroll ===== */
+  .aogi-hpin{position:relative}
+  .aogi-hpin-stage{position:sticky;top:0;height:100vh;display:grid;grid-template-rows:auto 1fr auto;gap:clamp(18px,3.4vh,34px);
+    padding:clamp(58px,9vh,96px) 0 clamp(26px,4.6vh,48px);overflow:hidden}
+  .aogi-hpin-head .aogi-h2{margin-bottom:10px}
+  .aogi-hpin-track{display:flex;gap:clamp(18px,2.4vw,30px);align-items:stretch;width:max-content;padding:0 max(calc((100vw - min(1180px,100%))/2),24px);
+    will-change:transform}
+  .aogi-hpanel{position:relative;flex:0 0 auto;width:min(540px,80vw);display:grid;grid-template-rows:auto 1fr auto;gap:18px;
+    padding:clamp(24px,3vw,36px);border-radius:26px;border:1px solid rgba(255,255,255,.09);
+    background:linear-gradient(165deg,rgba(21,30,48,.92),rgba(13,19,34,.96));box-shadow:0 30px 80px rgba(0,0,0,.42)}
+  .aogi-hpanel::before{content:"";position:absolute;inset:0;border-radius:26px;pointer-events:none;
+    background:radial-gradient(120% 90% at 85% -12%,rgba(139,92,246,.16),transparent 55%)}
+  .aogi-hpanel-num{display:flex;align-items:center;justify-content:space-between}
+  .aogi-hpanel-num b{font-size:2.4rem;line-height:1;letter-spacing:-.05em;background:linear-gradient(120deg,#c4b5fd,#67e8f9);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .aogi-hpanel-num span{font-size:.62rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#64718b;
+    padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.09)}
+  .aogi-hpanel h3{font-size:clamp(1.28rem,2vw,1.62rem);letter-spacing:-.035em;line-height:1.2}
+  .aogi-hpanel p{color:#8b98b3;line-height:1.8;font-size:.87rem}
+  .aogi-hpanel-ico{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:1.55rem;
+    background:linear-gradient(135deg,rgba(139,92,246,.22),rgba(34,211,238,.12));border:1px solid rgba(139,92,246,.32);
+    box-shadow:0 12px 30px rgba(124,58,237,.22)}
+  .aogi-hpanel-tags{display:flex;flex-wrap:wrap;gap:8px}
+  .aogi-hpanel-tags span{font-size:.62rem;font-weight:750;letter-spacing:.05em;color:#9aa6c2;padding:6px 11px;border-radius:999px;
+    border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03)}
+  .aogi-hpin-foot{display:flex;align-items:center;gap:22px}
+  .aogi-hpin-bar{position:relative;flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+  .aogi-hpin-bar i{position:absolute;inset:0;transform:scaleX(0);transform-origin:left center;
+    background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
+  .aogi-hpin-dots{display:flex;gap:9px}
+  .aogi-hpin-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.14);transition:background .35s ease,transform .35s ease,box-shadow .35s ease}
+  .aogi-hpin-dot.in{background:#8b5cf6;transform:scale(1.25);box-shadow:0 0 12px rgba(139,92,246,.8)}
+  .aogi-hpin-hint{font-size:.64rem;letter-spacing:.14em;text-transform:uppercase;color:#64718b;font-weight:800;white-space:nowrap}
+
+  /* ===== Fitur ===== */
+  .aogi-feat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:48px}
+  .aogi-feat{position:relative;padding:24px 22px;border-radius:20px;border:1px solid rgba(255,255,255,.075);
+    background:linear-gradient(170deg,rgba(255,255,255,.035),rgba(255,255,255,.012));transition:border-color .35s ease,transform .35s ease,box-shadow .35s ease}
+  .aogi-feat:hover{border-color:rgba(139,92,246,.45);transform:translateY(-6px);box-shadow:0 24px 60px rgba(0,0,0,.4)}
+  .aogi-feat-ico{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:1.2rem;margin-bottom:16px;
+    background:linear-gradient(135deg,rgba(139,92,246,.2),rgba(34,211,238,.1));border:1px solid rgba(139,92,246,.25)}
+  .aogi-feat h3{font-size:.98rem;letter-spacing:-.02em;margin-bottom:9px}
+  .aogi-feat p{color:#8b98b3;font-size:.8rem;line-height:1.72}
+
+  /* ===== Band parallax ===== */
+  .aogi-band{position:relative;overflow:hidden;min-height:clamp(380px,52vh,520px);display:grid;place-items:center;text-align:center;padding:70px 20px}
+  .aogi-band-bg{position:absolute;inset:-16% 0;z-index:0}
+  .aogi-band-bg img{width:100%;height:100%;object-fit:cover;opacity:.4}
+  .aogi-band::after{content:"";position:absolute;inset:0;background:
+    radial-gradient(70% 90% at 50% 50%,rgba(8,12,23,.25),rgba(8,12,23,.88) 82%),linear-gradient(180deg,#080c17,transparent 18%,transparent 82%,#080c17)}
+  .aogi-band blockquote{position:relative;z-index:2;max-width:860px;font-size:clamp(1.5rem,3.4vw,2.55rem);line-height:1.3;
+    letter-spacing:-.04em;font-weight:800}
+  .aogi-band cite{position:relative;z-index:2;display:block;margin-top:22px;font-style:normal;color:#8b98b3;font-size:.88rem;line-height:1.75}
+
+  /* ===== Kreator ===== */
+  .aogi-creator{display:grid;grid-template-columns:auto 1fr;gap:clamp(22px,4vw,44px);align-items:center;
+    padding:clamp(26px,4vw,44px);border-radius:28px;border:1px solid rgba(139,92,246,.22);
+    background:linear-gradient(150deg,rgba(139,92,246,.12),rgba(34,211,238,.05) 60%,rgba(255,255,255,.02))}
+  .aogi-creator img{width:92px;height:92px;border-radius:24px;object-fit:contain;background:rgba(255,255,255,.05);padding:12px;
+    box-shadow:0 18px 44px rgba(124,58,237,.3)}
+  .aogi-creator h2{font-size:clamp(1.35rem,2.5vw,1.95rem);letter-spacing:-.04em;margin:12px 0 12px}
+
+  /* ===== CTA akhir + footer ===== */
+  .aogi-final{position:relative;text-align:center;padding:clamp(84px,11vw,140px) 20px}
+  .aogi-final::before{content:"";position:absolute;inset:0;background:
+    radial-gradient(60% 90% at 50% 110%,rgba(139,92,246,.28),transparent 70%)}
+  .aogi-final .aogi-h2{max-width:760px;margin:14px auto 14px}
+  .aogi-final .aogi-sub{margin:0 auto 34px}
+  .aogi-footer{border-top:1px solid rgba(255,255,255,.07);padding:30px 20px 42px;text-align:center;color:#64718b;font-size:.74rem;line-height:1.9}
+  .aogi-footer b{color:#8b98b3}
+
+  /* ===== Responsive ===== */
+  @media(max-width:1020px){
+    .aogi-hero-inner{grid-template-columns:1fr}
+    .aogi-hero-art{justify-self:stretch;width:100%}
+    .aogi-grid-2{grid-template-columns:1fr}
+    .aogi-feat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:640px){
+    .aogi-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .aogi-feat-grid{grid-template-columns:1fr}
+    .aogi-creator{grid-template-columns:1fr}
+    .aogi-hpanel{width:86vw}
+    .aogi-hpin-hint{display:none}
+    .aogi-logo-wrap,.aogi-logo{width:88px;height:88px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .aogi-marquee-track,.aogi-orb,.aogi-logo-halo,.aogi-art-ring{animation:none!important}
+    .js .aogi-reveal{opacity:1;transform:none;transition:none}
+  }
+</style>
+
+<div class="aogi-dash">
+  <div class="aogi-sprogress" aria-hidden="true"><i></i></div>
+
+  <!-- ============ HERO ============ -->
+  <header class="aogi-hero" id="atas">
+    <div class="aogi-hero-bg" aria-hidden="true">
+      <img data-para="0.10" src="%%HERO%%" alt="">
+    </div>
+    <div class="aogi-orb aogi-orb-1" data-para="-0.16" aria-hidden="true"></div>
+    <div class="aogi-orb aogi-orb-2" data-para="0.12" aria-hidden="true"></div>
+    <div class="aogi-wrap aogi-hero-inner">
+      <div class="aogi-hero-copy">
+        <div class="aogi-eyebrow">Dibuat oleh AOGI &mdash; Ampera Official Group Ind.</div>
+        <div class="aogi-logo-wrap">
+          <img class="aogi-logo" src="%%LOGO_SVG%%" alt="Logo AOGx Build dengan garis glow yang berjalan mengikuti pola logo">
+          <div class="aogi-logo-halo" aria-hidden="true"></div>
+        </div>
+        <h1 class="aogi-h1">
+          <span class="aogi-grad">AOGx Build</span>
+          <small>Platform Rekayasa Perangkat Lunak Otonom Berbasis AI &mdash; dari satu kalimat instruksi menjadi aplikasi jadi.</small>
+        </h1>
+        <p class="aogi-lead">
+          AOGx Build mengubah instruksi bahasa sehari-hari menjadi proyek perangkat lunak yang
+          direncanakan, dikembangkan, dianalisis mendalam, diperbaiki, dan dievaluasi melalui quality
+          gate &mdash; sepenuhnya dijalankan oleh tim agent AI otonom, dengan bukti nyata bukan klaim kosong.
+        </p>
+        <div class="aogi-cta-row">
+          <button type="button" class="aogi-btn aogi-btn-primary" data-aogi-cta>Get Started <span>&rarr;</span></button>
+          <button type="button" class="aogi-btn aogi-btn-ghost" data-aogi-scroll="#alur">Pelajari Alur Kerja</button>
+        </div>
+        <div class="aogi-chips">
+          <span class="aogi-chip"><i></i>9 Agent AI Spesialis</span>
+          <span class="aogi-chip"><i></i>6 Target Build</span>
+          <span class="aogi-chip"><i></i>Quality Gate Berbasis Bukti</span>
+        </div>
+      </div>
+      <div class="aogi-hero-art">
+        <div class="aogi-art-frame aogi-skew">
+          <img data-para="-0.05" src="%%HERO%%" alt="Visualisasi AI engineering platform">
+          <div class="aogi-art-ring" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+    <div class="aogi-hero-fade" aria-hidden="true"></div>
+  </header>
+
+  <!-- ============ MARQUEE ============ -->
+  <div class="aogi-marquee" aria-hidden="true">
+    <div class="aogi-marquee-track">
+      <span>Plan</span><i>&#9670;</i><span>Research</span><i>&#9670;</i><span>Architect</span><i>&#9670;</i>
+      <span>Develop</span><i>&#9670;</i><span>Review</span><i>&#9670;</i><span>Test</span><i>&#9670;</i>
+      <span>Debug</span><i>&#9670;</i><span>Release</span><i>&#9670;</i>
+      <span>Plan</span><i>&#9670;</i><span>Research</span><i>&#9670;</i><span>Architect</span><i>&#9670;</i>
+      <span>Develop</span><i>&#9670;</i><span>Review</span><i>&#9670;</i><span>Test</span><i>&#9670;</i>
+      <span>Debug</span><i>&#9670;</i><span>Release</span><i>&#9670;</i>
+    </div>
+  </div>
+
+  <!-- ============ TENTANG ============ -->
+  <section class="aogi-section" id="tentang">
+    <div class="aogi-wrap aogi-grid-2">
+      <div class="aogi-about-copy aogi-reveal">
+        <div class="aogi-eyebrow">Tentang AOGx Build</div>
+        <h2 class="aogi-h2">Aplikasi apa ini?</h2>
+        <p class="aogi-lead">
+          AOGx Build (AOGI.Build) adalah platform rekayasa perangkat lunak otonom dari
+          <b>AOGI &mdash; Ampera Official Group Ind.</b> Cukup tulis keinginanmu dalam bahasa
+          sehari-hari, misalnya &ldquo;buatkan aplikasi kasir dengan penyimpanan permanen&rdquo;, dan
+          sistem akan menyusun spesifikasi, memecahnya menjadi task graph, menulis kode,
+          menganalisis, memperbaiki, hingga menyiapkan rilis &mdash; semua berjalan otomatis.
+        </p>
+        <p class="aogi-lead">
+          Prinsip utamanya kejujuran bukti: aplikasi hasil build <b>tidak pernah dijalankan oleh
+          sistem</b>. Setiap klaim berasal dari analisis kode nyata &mdash; sintaks, struktur, alur
+          data, hingga security review statis &mdash; dan kamu tetap menjadi pemeriksa akhir. Tanpa
+          API key sekalipun, AOGx Build tetap berjalan dalam mode <b>deterministic</b> yang
+          transparan: tanpa progress bar palsu, tanpa agent simulasi.
+        </p>
+        <div class="aogi-stats">
+          <div class="aogi-stat"><b data-count="9">0</b><small>Agent AI</small></div>
+          <div class="aogi-stat"><b data-count="6">0</b><small>Target Build</small></div>
+          <div class="aogi-stat"><b data-count="6">0</b><small>Provider AI</small></div>
+          <div class="aogi-stat"><b data-count="100" data-suffix="%">0</b><small>Bukti Analisis</small></div>
+        </div>
+      </div>
+      <div class="aogi-media aogi-reveal">
+        <div class="aogi-media-frame">
+          <img data-para="0.07" src="%%AGENTS%%" alt="Tim agent AI berkolaborasi membangun aplikasi">
+        </div>
+        <div class="aogi-media-badge">
+          <div><b>9 Agent AI Spesialis</b><small>PM &middot; Researcher &middot; Architect &middot; 2 Developer &middot; Integration &middot; Reviewer &middot; Testing &middot; Debugging &middot; Release</small></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CARA KERJA ============ -->
+  <section class="aogi-section" id="cara-kerja">
+    <div class="aogi-wrap">
+      <div class="aogi-reveal">
+        <div class="aogi-eyebrow">Cara Kerja</div>
+        <h2 class="aogi-h2">Bagaimana cara kerjanya?</h2>
+        <p class="aogi-sub">Empat langkah besar dari keinginanmu sampai aplikasi siap diunduh &mdash;
+          garis di samping mengikuti progres bacaanmu.</p>
+      </div>
+      <div class="aogi-steps">
+        <div class="aogi-steps-line" aria-hidden="true"><i class="aogi-steps-fill"></i></div>
+        <div class="aogi-step aogi-reveal">
+          <div class="aogi-step-num">01</div>
+          <div>
+            <h3>Tulis Instruksi</h3>
+            <p>Sampaikan keinginanmu lewat chat atau wizard interaktif &mdash; format aplikasi, teknologi,
+              prioritas fitur, hingga kebutuhan penyimpanan data. Semakin detail, semakin presisi hasilnya.</p>
+          </div>
+        </div>
+        <div class="aogi-step aogi-reveal">
+          <div class="aogi-step-num">02</div>
+          <div>
+            <h3>Tim Agent AI Berkolaborasi</h3>
+            <p>Project Manager menyusun spesifikasi dan task graph, Researcher mengumpulkan referensi nyata,
+              Architect merancang struktur, lalu dua Developer menulis kode secara paralel di worktree
+              terisolasi sebelum Integration menyatukannya tanpa konflik.</p>
+          </div>
+        </div>
+        <div class="aogi-step aogi-reveal">
+          <div class="aogi-step-num">03</div>
+          <div>
+            <h3>Analisis Mendalam &amp; Loop Perbaikan</h3>
+            <p>Code Reviewer dan Testing Engineer membaca kode per fungsi, memprediksi error dan bug
+              potensial sebelum kamu menjalankannya. Temuan blocking menjadi bug yang diperbaiki Debugging,
+              lalu dianalisis ulang sampai bersih.</p>
+          </div>
+        </div>
+        <div class="aogi-step aogi-reveal">
+          <div class="aogi-step-num">04</div>
+          <div>
+            <h3>Quality Gate &amp; Rilis</h3>
+            <p>Release Manager merangkum seluruh bukti analisis ke laporan rilis yang transparan. Kamu
+              mengunduh source ZIP, menjalankannya sendiri, dan memverifikasi hasilnya &mdash; kendali
+              penuh tetap di tanganmu.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ALUR KERJA (pinned horizontal scroll) ============ -->
+  <section class="aogi-hpin" id="alur">
+    <div class="aogi-hpin-stage">
+      <div class="aogi-wrap aogi-hpin-head">
+        <div class="aogi-eyebrow">Alur Kerja</div>
+        <h2 class="aogi-h2">Dari instruksi ke aplikasi jadi</h2>
+        <p class="aogi-sub">Tahan scroll &mdash; layar dikunci dan panel bergeser ke samping mengikuti
+          pipeline build sebelum halaman turun lagi.</p>
+      </div>
+      <div class="aogi-hpin-track">
+        <article class="aogi-hpanel aogi-skew">
+          <div class="aogi-hpanel-num"><b>01</b><span>Langkah awal</span></div>
+          <div>
+            <div class="aogi-hpanel-ico">&#128172;</div>
+            <h3>Inspirasi &amp; Instruksi</h3>
+            <p>Semua dimulai dari kalimat sederhana. Wizard build membantu merapikan kebutuhanmu:
+              format aplikasi, teknologi, prioritas fitur, dan penyimpanan data &mdash; lengkap dengan
+              lampiran file bila diperlukan.</p>
+          </div>
+          <div class="aogi-hpanel-tags"><span>Chat &amp; Wizard</span><span>Multi-target</span></div>
+        </article>
+        <article class="aogi-hpanel aogi-skew">
+          <div class="aogi-hpanel-num"><b>02</b><span>Perencanaan</span></div>
+          <div>
+            <div class="aogi-hpanel-ico">&#128203;</div>
+            <h3>Spesifikasi &amp; Task Graph</h3>
+            <p>Project Manager Agent mengubah instruksi menjadi spesifikasi terstruktur dan task graph
+              lengkap dengan dependency, budget iterasi, batas token, hingga kontrol pause / resume /
+              cancel.</p>
+          </div>
+          <div class="aogi-hpanel-tags"><span>Project Manager</span><span>Dependency</span><span>Budget</span></div>
+        </article>
+        <article class="aogi-hpanel aogi-skew">
+          <div class="aogi-hpanel-num"><b>03</b><span>Riset &amp; Desain</span></div>
+          <div>
+            <div class="aogi-hpanel-ico">&#128300;</div>
+            <h3>Riset Web &amp; Arsitektur</h3>
+            <p>Researcher Agent mengumpulkan referensi nyata lewat Tavily (search, extract, crawl,
+              research) tanpa sumber yang dikarang, lalu Architect Agent merancang arsitektur dan
+              kontrak antarmodul sebelum satu baris kode ditulis.</p>
+          </div>
+          <div class="aogi-hpanel-tags"><span>Tavily</span><span>Architect</span><span>Anti-hallucination</span></div>
+        </article>
+        <article class="aogi-hpanel aogi-skew">
+          <div class="aogi-hpanel-num"><b>04</b><span>Pengembangan</span></div>
+          <div>
+            <div class="aogi-hpanel-ico">&#128187;</div>
+            <h3>Dua Developer Paralel</h3>
+            <p>Dua Developer Agent bekerja paralel dengan worktree terisolasi agar tidak saling
+              bertabrakan, lalu Integration Agent menggabungkan seluruh file tanpa konflik. Model AI
+              menulis kode lewat routing per kapabilitas dengan fallback berantai.</p>
+          </div>
+          <div class="aogi-hpanel-tags"><span>Parallel</span><span>Worktree</span><span>Multi-provider</span></div>
+        </article>
+        <article class="aogi-hpanel aogi-skew">
+          <div class="aogi-hpanel-num"><b>05</b><span>Review &amp; Perbaikan</span></div>
+          <div>
+            <div class="aogi-hpanel-ico">&#128736;</div>
+            <h3>Analisis Mendalam &amp; Debugging</h3>
+            <p>Reviewer dan Testing Engineer menganalisis kode per fungsi &mdash; alur data dilogika dan
+              error potensial diprediksi. Temuan blocking diperbaiki Debugging Agent, lalu dianalisis
+              ulang dalam loop sampai tidak ada lagi yang tersisa.</p>
+          </div>
+          <div class="aogi-hpanel-tags"><span>Code Review</span><span>Repair Loop</span><span>Static Analysis</span></div>
+        </article>
+        <article class="aogi-hpanel aogi-skew">
+          <div class="aogi-hpanel-num"><b>06</b><span>Rilis</span></div>
+          <div>
+            <div class="aogi-hpanel-ico">&#127881;</div>
+            <h3>Quality Gate &amp; Rilis</h3>
+            <p>Release Manager merangkum seluruh bukti analisis &mdash; termasuk keterbatasan verifikasi
+              runtime &mdash; ke laporan rilis yang transparan. Unduh source ZIP, jalankan sendiri, dan
+              buktikan hasilnya.</p>
+          </div>
+          <div class="aogi-hpanel-tags"><span>Release Report</span><span>Source ZIP</span><span>Manual Verify</span></div>
+        </article>
+      </div>
+      <div class="aogi-wrap aogi-hpin-foot">
+        <div class="aogi-hpin-bar" aria-hidden="true"><i></i></div>
+        <div class="aogi-hpin-dots" aria-hidden="true">
+          <span class="aogi-hpin-dot in"></span><span class="aogi-hpin-dot"></span>
+          <span class="aogi-hpin-dot"></span><span class="aogi-hpin-dot"></span>
+          <span class="aogi-hpin-dot"></span><span class="aogi-hpin-dot"></span>
+        </div>
+        <div class="aogi-hpin-hint">Scroll &darr; untuk bergeser</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FITUR ============ -->
+  <section class="aogi-section" id="fitur">
+    <div class="aogi-wrap">
+      <div class="aogi-reveal">
+        <div class="aogi-eyebrow">Fitur Unggulan</div>
+        <h2 class="aogi-h2">Dibangun untuk hasil nyata</h2>
+        <p class="aogi-sub">Setiap fitur dirancang agar proses build jujur, terlacak, dan bisa dipercaya.</p>
+      </div>
+      <div class="aogi-feat-grid">
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#9889;</div>
+          <h3>Multi-Provider AI</h3>
+          <p>Groq, OpenRouter, Google Gemini, NVIDIA NIM, Cohere, dan xKiro dengan routing per kapabilitas dan fallback berantai.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#128200;</div>
+          <h3>Task Graph Cerdas</h3>
+          <p>Dependency, retry, iteration budget, pause/resume/cancel/stop, hingga batas token dan biaya per build.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#128269;</div>
+          <h3>Analisis Tanpa Eksekusi</h3>
+          <p>Syntax AST, validitas JSON, integritas struktur, keseimbangan kurung JS/CSS, UI inspection, dan security review statis.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#127760;</div>
+          <h3>Riset Web Tavily</h3>
+          <p>Search, Extract, Crawl, dan Research untuk referensi nyata &mdash; tanpa sumber yang dikarang.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#128274;</div>
+          <h3>Aman &amp; Terenkripsi</h3>
+          <p>API key disimpan terenkripsi dengan Fernet; browser hanya menerima status dan key hint, tidak pernah key-nya.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#128640;</div>
+          <h3>Multi-Target Build</h3>
+          <p>Static Web, Streamlit + GitHub, React/Vite, Next.js, Flask, dan FastAPI dalam satu alur yang sama.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#128451;</div>
+          <h3>Memori Proyek Permanen</h3>
+          <p>SQLite menyimpan spesifikasi, task, event, riset, test, bug, usage, file history, dan checkpoint.</p></div>
+        <div class="aogi-feat aogi-reveal"><div class="aogi-feat-ico">&#9989;</div>
+          <h3>Transparan &amp; Jujur</h3>
+          <p>Tidak ada progress bar palsu. Setiap status berasal dari event backend nyata dan laporan yang bisa kamu baca.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ BAND PARALLAX ============ -->
+  <section class="aogi-band">
+    <div class="aogi-band-bg" aria-hidden="true">
+      <img data-para="0.14" src="%%WORKFLOW%%" alt="">
+    </div>
+    <blockquote class="aogi-reveal aogi-grad">
+      &ldquo;Setiap baris kode dibuktikan dengan analisis, bukan klaim.&rdquo;
+    </blockquote>
+    <cite class="aogi-reveal">Aplikasi hasil build tidak pernah dijalankan oleh sistem &mdash;
+      pengguna tetap menjadi pemeriksa akhir.</cite>
+  </section>
+
+  <!-- ============ KREATOR ============ -->
+  <section class="aogi-section" id="kreator">
+    <div class="aogi-wrap">
+      <div class="aogi-creator aogi-reveal">
+        <img src="%%LOGO_WHITE%%" alt="Logo AOGI">
+        <div>
+          <div class="aogi-eyebrow">Pembuat</div>
+          <h2>AOGI &mdash; Ampera Official Group Ind.</h2>
+          <p class="aogi-lead">AOGx Build dirancang dan dikembangkan oleh <b>AOGI (Ampera Official Group
+            Ind.)</b> sebagai platform AI engineering yang jujur, transparan, dan benar-benar bekerja
+            untuk penggunanya &mdash; dari ide sederhana sampai aplikasi siap pakai.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CTA AKHIR ============ -->
+  <section class="aogi-final">
+    <div class="aogi-wrap">
+      <div class="aogi-reveal">
+        <div class="aogi-eyebrow" style="justify-content:center">Siap mencoba?</div>
+        <h2 class="aogi-h2">Siap membangun aplikasimu?</h2>
+        <p class="aogi-sub">Tulis instruksimu, biarkan tim agent AI yang mengerjakannya &mdash;
+          dari perencanaan sampai rilis.</p>
+        <button type="button" class="aogi-btn aogi-btn-primary aogi-btn-big" data-aogi-cta>Get Started <span>&rarr;</span></button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="aogi-footer">
+    <b>&copy; 2026 AOGI &mdash; Ampera Official Group Ind.</b><br>
+    AOGx Build &mdash; Autonomous AI Software Engineering Platform
+  </footer>
+</div>
+
+<script>
+(function () {
+  if (window.__aogiDash && window.__aogiDash.destroy) window.__aogiDash.destroy();
+  var root = document.querySelector('.aogi-dash');
+  if (!root) return;
+  root.classList.add('js');
+
+  var removals = [];
+  function listen(target, ev, fn, opts) {
+    target.addEventListener(ev, fn, opts || false);
+    removals.push([target, ev, fn, opts || false]);
+  }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var progress = root.querySelector('.aogi-sprogress i');
+  var paraEls = [].slice.call(root.querySelectorAll('[data-para]'));
+  var skewEls = [].slice.call(root.querySelectorAll('.aogi-skew'));
+  var hpin = root.querySelector('.aogi-hpin');
+  var stage = root.querySelector('.aogi-hpin-stage');
+  var track = root.querySelector('.aogi-hpin-track');
+  var hbar = root.querySelector('.aogi-hpin-bar i');
+  var dots = [].slice.call(root.querySelectorAll('.aogi-hpin-dot'));
+  var stepsSec = root.querySelector('.aogi-steps');
+  var stepsFill = root.querySelector('.aogi-steps-fill');
+  var stepEls = [].slice.call(root.querySelectorAll('.aogi-step'));
+
+  var ticking = false, lastY = window.scrollY, skew = 0, rafId = 0;
+
+  function sizePin() {
+    if (!hpin || !track || !stage) return;
+    var travel = Math.max(0, track.scrollWidth - stage.clientWidth);
+    hpin.style.height = (window.innerHeight + travel) + 'px';
+    hpin.__aogiTravel = travel;
+  }
+
+  function update() {
+    rafId = 0; ticking = false;
+    if (!root.isConnected) { destroy(); return; }
+    var y = window.scrollY, vh = window.innerHeight;
+
+    if (progress) {
+      var max = Math.max(1, document.documentElement.scrollHeight - vh);
+      progress.style.transform = 'scaleX(' + clamp(y / max, 0, 1) + ')';
+    }
+
+    /* Scroll skew / velocity skew */
+    var v = clamp(y - lastY, -80, 80);
+    lastY = y;
+    if (Math.abs(v) > 0.4) skew += (clamp(v * 0.16, -8, 8) - skew) * 0.5;
+    else skew *= 0.85;
+    for (var i = 0; i < skewEls.length; i++) {
+      skewEls[i].style.transform = 'skewY(' + skew.toFixed(3) + 'deg)';
+    }
+    if (Math.abs(skew) > 0.05) schedule(true);
+
+    /* Parallax */
+    for (var j = 0; j < paraEls.length; j++) {
+      var el = paraEls[j];
+      var r = el.getBoundingClientRect();
+      if (r.bottom < -240 || r.top > vh + 240) continue;
+      var speed = parseFloat(el.getAttribute('data-para')) || 0;
+      var dy = (r.top + r.height / 2 - vh / 2) * speed * -1;
+      el.style.transform = 'translate3d(0,' + dy.toFixed(1) + 'px,0)';
+    }
+
+    /* Pinned horizontal scrub */
+    if (hpin && track && stage) {
+      var hr = hpin.getBoundingClientRect();
+      var travel = hpin.__aogiTravel || 0;
+      var span = Math.max(1, hr.height - stage.clientHeight);
+      var p = clamp(-hr.top / span, 0, 1);
+      track.style.transform = 'translate3d(' + (-p * travel).toFixed(1) + 'px,0,0)';
+      if (hbar) hbar.style.transform = 'scaleX(' + p + ')';
+      var active = Math.round(p * (dots.length - 1));
+      for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('in', k <= active);
+    }
+
+    /* Scrub: garis Cara Kerja */
+    if (stepsSec && stepsFill) {
+      var sr = stepsSec.getBoundingClientRect();
+      var sp = clamp((vh * 0.82 - sr.top) / Math.max(1, sr.height * 0.92), 0, 1);
+      stepsFill.style.transform = 'scaleY(' + sp + ')';
+      for (var s = 0; s < stepEls.length; s++) {
+        stepEls[s].classList.toggle('active', sp >= (s + 0.3) / stepEls.length);
+      }
+    }
+  }
+
+  function schedule() {
+    if (ticking) return;
+    ticking = true;
+    rafId = requestAnimationFrame(update);
+  }
+
+  listen(window, 'scroll', schedule, { capture: true, passive: true });
+  listen(window, 'resize', function () { sizePin(); schedule(); });
+
+  /* Reveal on scroll */
+  var reveals = [].slice.call(root.querySelectorAll('.aogi-reveal'));
+  var io = null;
+  if ('IntersectionObserver' in window) {
+    io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else {
+    reveals.forEach(function (el) { el.classList.add('in'); });
+  }
+
+  /* Counter saat reveal */
+  function countUp(el) {
+    var target = parseFloat(el.getAttribute('data-count')) || 0;
+    var suffix = el.getAttribute('data-suffix') || '';
+    var t0 = 0;
+    function frame(t) {
+      if (!t0) t0 = t;
+      var p = clamp((t - t0) / 1100, 0, 1);
+      el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))) + suffix;
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  var cio = null;
+  if ('IntersectionObserver' in window) {
+    cio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { countUp(en.target); cio.unobserve(en.target); }
+      });
+    }, { threshold: 0.5 });
+    [].slice.call(root.querySelectorAll('[data-count]')).forEach(function (el) { cio.observe(el); });
+  } else {
+    [].slice.call(root.querySelectorAll('[data-count]')).forEach(countUp);
+  }
+
+  /* Tombol Get Started -> halaman Agent (klik tombol Streamlit tersembunyi) */
+  function goAgent() {
+    var tries = 0;
+    (function tryClick() {
+      var btn = document.querySelector('.st-key-aogx_dashboard_cta button');
+      if (btn) { btn.click(); return; }
+      if (tries++ < 25) setTimeout(tryClick, 40);
+    })();
+  }
+  [].slice.call(document.querySelectorAll('[data-aogi-cta]')).forEach(function (b) {
+    listen(b, 'click', goAgent);
+  });
+
+  /* Tombol scroll internal */
+  [].slice.call(document.querySelectorAll('[data-aogi-scroll]')).forEach(function (b) {
+    listen(b, 'click', function () {
+      var target = document.querySelector(b.getAttribute('data-aogi-scroll'));
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  function destroy() {
+    if (rafId) cancelAnimationFrame(rafId);
+    removals.forEach(function (r) { r[0].removeEventListener(r[1], r[2], r[3]); });
+    removals = [];
+    if (io) io.disconnect();
+    if (cio) cio.disconnect();
+    io = cio = null;
+    window.__aogiDash = null;
+  }
+
+  sizePin();
+  [].slice.call(root.querySelectorAll('img')).forEach(function (img) {
+    if (!img.complete) listen(img, 'load', function () { sizePin(); schedule(); });
+  });
+  schedule();
+
+  window.__aogiDash = { destroy: destroy };
+})();
+</script>

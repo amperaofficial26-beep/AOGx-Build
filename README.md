@@ -40,6 +40,8 @@ Buka `http://localhost:8000`.
 
 Repository ini menyediakan `app.py` di root sebagai **Streamlit console untuk AOGI.Build** dengan tampilan chat minimalis bertema gelap, bubble pengguna di kanan, dan jawaban AI tanpa bubble. File tersebut menjalankan modul AOGI.Build langsung di dalam proses Streamlit, sehingga tidak perlu menyiapkan URL API terpisah.
 
+Menu **Dashboard** di sidebar menampilkan landing page interaktif tentang aplikasi: deskripsi lengkap (apa itu AOGx Build, cara kerjanya, dan pembuatnya AOGI — Ampera Official Group Ind.), logo AOGx dengan efek garis glow yang berjalan mengikuti pola logo, gambar bertema AI, tombol **Get Started** yang mengarah ke halaman Agent, serta animasi scroll modern: scroll skew/velocity skew, pinned horizontal scroll pada bagian "Alur Kerja", parallax, scrub animation, scroll progress indicator, dan reveal on scroll. Halaman dirender dari `aogx_build/dashboard.py` + `aogx_build/dashboard_page.html` lewat `st.html(..., unsafe_allow_javascript=True)`.
+
 Jalankan secara lokal:
 
 ```bash

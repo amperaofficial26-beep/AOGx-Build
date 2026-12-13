@@ -24,7 +24,7 @@ def test_sidebar_has_five_pages_and_agent_is_default():
     assert len(app.get("component_instance")) == 1
 
 
-def test_empty_pages_hide_the_chat():
+def test_non_agent_pages_hide_the_chat():
     app = load()
     for name in ("dashboard", "task", "support", "settings"):
         button(app, f"aogx_nav_{name}").click()

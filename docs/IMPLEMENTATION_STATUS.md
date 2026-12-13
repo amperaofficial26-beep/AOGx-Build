@@ -15,6 +15,7 @@
 - [x] Debugging, repair loop (debugging → analisis ulang → review), quality gate berbasis analisis
 - [x] Release reports, ZIP delivery, local Git preparation
 - [x] Pause/resume/cancel/stop/retry controls
+- [x] Halaman Dashboard console Streamlit: landing page interaktif (deskripsi aplikasi, cara kerja, pembuat AOGI — Ampera Official Group Ind.), logo AOGx dengan garis glow berjalan mengikuti pola logo, gambar bertema AI, tombol Get Started ke halaman Agent, dan animasi scroll (velocity skew, pinned horizontal scroll "Alur Kerja", parallax, scrub, scroll progress, reveal on scroll) di `aogx_build/dashboard.py` + `aogx_build/dashboard_page.html`
 
 ## Tidak digunakan lagi (dihapus)
 

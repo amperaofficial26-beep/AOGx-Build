@@ -61,6 +61,7 @@ from aogx_build.repo_panel import (
     repo_connect_dialog,
     repo_state,
 )
+from aogx_build.dashboard import render_dashboard
 from aogx_build.schemas import ProjectCreate
 from aogx_build.sidebar import render_sidebar
 from aogx_build.streamlit_config import apply_streamlit_secrets
@@ -1095,8 +1096,12 @@ def pending_submission() -> dict[str, Any] | None:
 def main() -> None:
     load_streamlit_secrets()
     ensure_session()
-    if render_sidebar() != "agent":
-        return  # Dashboard, Task, Support, dan Settings sengaja dikosongkan dulu
+    page = render_sidebar()
+    if page == "dashboard":
+        render_dashboard()
+        return
+    if page != "agent":
+        return  # Task, Support, dan Settings sengaja dikosongkan dulu
     # A new OAuth tab has a different Streamlit session. Relay its callback to
     # the opener composer, which still owns state/PKCE. Never exchange a code
     # in a fresh unbound session or insert a zero-height redirect iframe here.
