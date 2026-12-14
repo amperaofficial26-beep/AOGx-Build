@@ -37,10 +37,14 @@ def test_dashboard_renders_full_landing_page():
         "Get Started",
     ):
         assert marker in body
-    # Gambar bertema AI dan logo AOGx tertanam sebagai data URI.
+    # Logo resmi AOGx Build (PNG) + logo AOGI tertanam sebagai data URI.
+    assert "data:image/png;base64," in body
+    assert "Logo resmi AOGx Build" in body
+    # Gambar bertema AI tertanam.
     assert "data:image/jpeg;base64," in body
-    assert "data:image/svg+xml;base64," in body  # logo dengan garis glow berjalan
-    assert "data:image/png;base64," in body  # logo AOGI (white)
+    # Informasi bahwa aplikasi masih dalam proses pengembangan.
+    assert "masih dalam proses pengembangan" in body
+    assert "Dalam Pengembangan Aktif" in body
 
 
 def test_dashboard_has_required_scroll_animations():
@@ -58,6 +62,34 @@ def test_dashboard_has_required_scroll_animations():
     assert "aogi-sprogress" in body
     # Reveal on scroll
     assert "aogi-reveal" in body and "IntersectionObserver" in body
+
+
+def test_dashboard_has_interactive_aurora_background():
+    app = load_dashboard()
+    body = dashboard_body(app)
+    assert "aogi-aurora" in body
+    assert "auroraA" in body and "auroraB" in body  # animasi drift
+    assert "mousemove" in body  # blob mengikuti kursor
+    assert body.count("aogi-aurora-blob") >= 7  # lapisan hero + halaman
+    # Logo resmi dengan cincin glow berputar mengelilinginya.
+    assert "aogi-logo-ring" in body and "ringSpin" in body
+
+
+def test_dashboard_starts_at_top_on_entry():
+    app = load_dashboard()
+    assert "FRESH_ENTRY = true" in dashboard_body(app)
+    # Render ulang di halaman yang sama (toggle sidebar) tidak melompat ke atas.
+    next(b for b in app.button if b.key == "aogx_nav_toggle").click()
+    app.run()
+    assert not app.exception
+    assert "FRESH_ENTRY = false" in dashboard_body(app)
+    # Keluar lalu kembali: halaman dimulai dari atas lagi.
+    next(b for b in app.button if b.key == "aogx_nav_agent").click()
+    app.run()
+    next(b for b in app.button if b.key == "aogx_nav_dashboard").click()
+    app.run()
+    assert not app.exception
+    assert "FRESH_ENTRY = true" in dashboard_body(app)
 
 
 def test_get_started_button_opens_agent_page():
