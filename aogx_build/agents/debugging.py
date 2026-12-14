@@ -6,6 +6,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
+from ..skills import skill_prompt_section
 from ..utils import extract_json_lenient, is_code_path, json_dumps, now_iso
 from .base import AgentContext, BaseAgent
 
@@ -80,6 +81,7 @@ class DebuggingAgent(BaseAgent):
                                 "Patch at most 4 files, most important first, and keep every file complete. "
                                 "Preserve working functionality. Include or update a regression test when possible. "
                                 "Escape newlines inside JSON strings. Never include secrets."
+                                + skill_prompt_section("debugging")
                             ),
                         },
                         {"role": "user", "content": f"Bugs:\n{json_dumps(focus[:6])}\n\nCandidate files:\n{json_dumps(self._read_files(context.workdir, candidate_files))}\n\nSpecification:\n{json_dumps(context.specification)}"},

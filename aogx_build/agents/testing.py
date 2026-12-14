@@ -8,6 +8,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
+from ..skills import skill_prompt_section
 from ..utils import IGNORED_DIRS, NON_CODE_DIRS, extract_json, extract_json_lenient, is_code_path, json_dumps, new_id, now_iso, truncate
 from .base import AgentContext, BaseAgent
 
@@ -355,6 +356,7 @@ class TestingEngineerAgent(BaseAgent):
                             '"recommendation": "concrete fix"}]}. '
                             "Return an empty findings list when the code is sound. "
                             "Never claim that you ran, tested, or executed anything, and never include secrets."
+                            + skill_prompt_section("testing_engineer")
                         ),
                     },
                     {

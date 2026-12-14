@@ -7,6 +7,7 @@ from typing import Any
 
 from ..db import db
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
+from ..skills import skill_prompt_section
 from ..utils import CODE_SUFFIXES, IGNORED_DIRS, extract_json_lenient, is_code_path, json_dumps, new_id, now_iso
 from .base import AgentContext, BaseAgent
 
@@ -64,6 +65,14 @@ def strip_js_noise(source: str) -> str:
     return "".join(out)
 
 
+def review_system_prompt() -> str:
+    """System prompt Code Reviewer: review independen + skill pack profesional."""
+    return (
+        "You are an independent code reviewer. Return ONLY valid JSON with key findings, a list of objects containing severity (critical/high/medium/low), file, line, title, description, and recommendation. Review security, correctness, dependencies, and specification coverage. Only report problems inside application code files; documentation (.md) is not executed and must not be reported. Do not claim tests were run. Only report an issue when you can describe a concrete failure scenario step by step; do not report speculative hardening ideas, style preferences, or hypothetical misuse of trusted internal configuration (environment variables, fixed file paths) unless user-controlled data can actually reach them."
+        + skill_prompt_section("code_reviewer")
+    )
+
+
 class CodeReviewerAgent(BaseAgent):
     role = "code_reviewer"
 
@@ -76,7 +85,7 @@ class CodeReviewerAgent(BaseAgent):
                 response = context.providers.complete(
                     "review",
                     [
-                        {"role": "system", "content": "You are an independent code reviewer. Return ONLY valid JSON with key findings, a list of objects containing severity (critical/high/medium/low), file, line, title, description, and recommendation. Review security, correctness, dependencies, and specification coverage. Only report problems inside application code files; documentation (.md) is not executed and must not be reported. Do not claim tests were run. Only report an issue when you can describe a concrete failure scenario step by step; do not report speculative hardening ideas, style preferences, or hypothetical misuse of trusted internal configuration (environment variables, fixed file paths) unless user-controlled data can actually reach them."},
+                        {"role": "system", "content": review_system_prompt()},
                         {"role": "user", "content": f"Specification:\n{json_dumps(context.specification)}\n\nFiles:\n{json_dumps(self._file_digest(context.workdir))}\n\nStatic findings:\n{json_dumps(findings)}"},
                     ],
                     project_id=context.project_id,
