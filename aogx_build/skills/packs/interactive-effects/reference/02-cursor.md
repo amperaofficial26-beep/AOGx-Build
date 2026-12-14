@@ -1,0 +1,30 @@
+# Gudang Efek 02 - Berbasis Kursor (Cursor-based)
+
+- Custom cursor (titik, cincin, label)
+- Cursor trail / percikan
+- Magnetic button / magnetic element
+- Tilt hover 3D
+- Repel / mouse avoidance
+- Spotlight / flashlight cursor
+- Gooey / liquid cursor
+- Image trail mengikuti kursor
+- Cursor blend mode (difference, invert)
+- Cursor berubah bentuk menurut elemen
+- Mouse parallax (latar bergeser mengikuti posisi mouse)
+- Eyes follow cursor (mata maskot mengikuti kursor)
+- Hover distortion gambar (WebGL, ripple, liquid)
+- Hover reveal (gambar muncul saat hover teks)
+- Hover glitch
+- Hover scramble text
+- Hover letter jump / wave
+- Hover underline animasi
+- Hover fill / sweep pada tombol
+- Ripple klik (gelombang dari titik klik)
+- Click burst / confetti
+- Cursor attractor (partikel tertarik ke kursor)
+- Draggable element
+- Drag to throw (physics, Matter.js)
+- Drag carousel / slider
+- Drag to reveal (before-after slider)
+- Right-click menu kustom
+- Cursor hide + elemen pengganti

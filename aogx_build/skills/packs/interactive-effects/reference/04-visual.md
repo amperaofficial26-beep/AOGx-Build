@@ -1,0 +1,29 @@
+# Gudang Efek 04 - Animasi Otomatis dan Visual
+
+- Preloader / loading screen (angka, boot terminal)
+- Floating objects
+- Aurora / gradient mesh bergerak
+- Morphing blob
+- Shader background (WebGL: gelombang, asap, plasma)
+- Particle network (titik terhubung garis)
+- Particle system / confetti / hujan / salju
+- Code rain (ala Matrix)
+- Starfield / bintang jatuh
+- SVG line drawing (stroke-dashoffset)
+- SVG morphing (bentuk berubah)
+- Lottie animation
+- Sprite sheet animation
+- Film grain / noise overlay
+- Scanline / CRT overlay
+- Vignette / chromatic aberration
+- Pulse / breathing / glow animasi
+- Loop animasi (rotasi, orbit, float)
+- Looping video background
+- Canvas animation (kustom)
+- 3D scene (Three.js / WebGL, model, kamera orbit)
+- Isometric / pseudo-3D CSS
+- Fluid simulation (asap/cairan mengikuti kursor)
+- Magnetic grid / dots grid bereaksi kursor
+- Orbit / planet system
+- Kunang-kunang / firefly
+- Rubah/maskot animasi mengikuti progres

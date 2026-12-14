@@ -152,3 +152,85 @@ def test_skills_for_returns_matching_builtin_packs():
     assert "clean-code" in names
     assert "security-basics" in names
     assert "professional-ui" not in names
+
+
+def test_interactive_effects_skill_loads_with_full_warehouse():
+    skill = next(s for s in skills_for("developer") if s.id == "interactive-effects")
+    # Struktur: satu skill utama (aturan memilih) + 8 file referensi kategori.
+    assert len(skill.sources) == 8
+    assert skill.sources[0] == "reference/01-scroll.md"
+    # Aturan memilih per jenis aplikasi + alur otomatis (tanpa bertanya).
+    for marker in (
+        "Tools & calculators",
+        "Landing pages & portfolios",
+        "Dashboards & admin panels",
+        "Games & events",
+        "NEVER ask the user which effects",
+        "prefers-reduced-motion",
+        "buatkan aplikasi penghitung uang",
+    ):
+        assert marker in skill.guidance
+    # Gudang efek: entri dari setiap kategori harus ikut terlampir.
+    for marker in (
+        "Pinned section",
+        "Custom cursor",
+        "odometer",
+        "Aurora",
+        "Page transition",
+        "Flip card",
+        "Gyroscope",
+        "View Transitions API",
+    ):
+        assert marker in skill.guidance, f"{marker} must reach the warehouse"
+
+
+def test_includes_resolve_relative_to_base_dir(tmp_path):
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference" / "notes.md").write_text(
+        "EFFECT-NOTES: ripple on click, odometer on totals, confetti on goals.", encoding="utf-8"
+    )
+    (tmp_path / "SKILL.md").write_text(
+        "---\n"
+        "id: demo-includes\n"
+        "name: Demo Includes\n"
+        "description: Skill dengan file referensi.\n"
+        "category: ui_ux\n"
+        "roles: developer\n"
+        "includes: reference/notes.md\n"
+        "---\n"
+        "MAIN-RULES: pick effects automatically, never ask the user, stay smooth on mobile.\n",
+        encoding="utf-8",
+    )
+    registry = SkillRegistry()
+    loaded = registry.load_markdown_dir(tmp_path)
+    assert loaded == ["demo-includes"]
+    skill = registry.get("demo-includes")
+    assert "MAIN-RULES" in skill.guidance
+    assert "EFFECT-NOTES: ripple on click, odometer on totals" in skill.guidance
+    assert skill.sources == ("reference/notes.md",)
+
+
+def test_include_path_escape_rejected(tmp_path):
+    (tmp_path / "SKILL.md").write_text(
+        "---\n"
+        "id: demo-escape\n"
+        "name: Demo Escape\n"
+        "description: Skill jahat.\n"
+        "category: code_quality\n"
+        "includes: ../outside.md\n"
+        "---\n"
+        "body\n",
+        encoding="utf-8",
+    )
+    registry = SkillRegistry()
+    with pytest.raises(ValueError, match="escapes"):
+        registry.load_markdown_dir(tmp_path, strict=True)
+
+
+def test_folder_skills_loaded_and_readme_skipped(tmp_path):
+    (tmp_path / "README.md").write_text("# Docs only, not a skill.\n", encoding="utf-8")
+    (tmp_path / "folder-skill").mkdir()
+    (tmp_path / "folder-skill" / "SKILL.md").write_text(VALID_MARKDOWN, encoding="utf-8")
+    registry = SkillRegistry()
+    loaded = registry.load_markdown_dir(tmp_path, strict=True)
+    assert loaded == ["custom-spec-discipline"]

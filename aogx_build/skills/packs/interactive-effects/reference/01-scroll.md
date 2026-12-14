@@ -1,0 +1,28 @@
+# Gudang Efek 01 - Berbasis Scroll (Scroll-based)
+
+- Smooth scroll / inertia scroll (Lenis, Locomotive)
+- Scroll velocity skew / stretch (elemen melar saat scroll cepat)
+- Parallax berlapis / multi-layer
+- Scrub animation (animasi mengikuti posisi scroll)
+- Pinned section / sticky pin
+- Horizontal scroll (pinned)
+- Reveal on scroll (fade, slide, scale)
+- Scroll progress bar / indicator
+- Scroll snap (mengunci per bagian)
+- Stacking cards (kartu menumpuk)
+- Text mask reveal / line reveal
+- Clip-path reveal / curtain reveal
+- Zoom-through transition
+- Frame sequence scrubbing (video/gambar diputar lewat scroll)
+- Scroll-triggered 3D (Three.js)
+- Scroll-linked counter / angka naik
+- Scroll direction detection (header sembunyi saat turun, muncul saat naik)
+- Scroll hijacking (scroll dibelokkan jadi arah lain)
+- Infinite scroll / endless loading
+- Scroll-driven CSS animation (animation-timeline)
+- Section color change on scroll
+- Scroll hint / tanda "gulir ke bawah"
+- Back-to-top dengan animasi
+- Marquee yang kecepatannya mengikuti scroll
+- Text fill on scroll (teks terisi warna)
+- Ghost / giant background text bergeser
