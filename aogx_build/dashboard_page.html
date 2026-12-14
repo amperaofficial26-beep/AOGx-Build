@@ -51,15 +51,23 @@
   .aogi-aurora{position:absolute;inset:0;z-index:0;overflow:clip;pointer-events:none}
   .aogi-hero .aogi-aurora{z-index:1}
   .aogi-aurora-blob{position:absolute;display:block;will-change:transform}
-  .aogi-aurora-blob i{position:absolute;inset:0;display:block;border-radius:50%;filter:blur(58px);opacity:.44}
-  .aogi-aurora-blob.b1{width:46vw;height:46vw;left:-12vw;top:-14vh}
-  .aogi-aurora-blob.b1 i{background:radial-gradient(circle at 35% 35%,rgba(139,92,246,.75),transparent 66%);animation:auroraA 23s ease-in-out infinite}
-  .aogi-aurora-blob.b2{width:38vw;height:38vw;right:-10vw;top:-2vh}
-  .aogi-aurora-blob.b2 i{background:radial-gradient(circle at 60% 40%,rgba(34,211,238,.58),transparent 66%);animation:auroraB 29s ease-in-out infinite}
-  .aogi-aurora-blob.b3{width:52vw;height:52vw;left:18vw;top:34vh}
-  .aogi-aurora-blob.b3 i{background:radial-gradient(circle at 45% 55%,rgba(99,102,241,.52),transparent 68%);animation:auroraC 33s ease-in-out infinite}
-  .aogi-aurora-blob.b4{width:34vw;height:34vw;right:4vw;top:58vh}
-  .aogi-aurora-blob.b4 i{background:radial-gradient(circle at 50% 50%,rgba(52,211,153,.34),transparent 66%);animation:auroraB 27s ease-in-out infinite reverse}
+  .aogi-aurora-blob i{position:absolute;inset:0;display:block;border-radius:50%;filter:blur(54px);opacity:.52}
+  /* Blob tersebar di sepanjang tinggi penuh halaman (persen) — bukan hanya di
+     dekat atas — agar efek aurora terlihat di SEMUA posisi gulir. */
+  .aogi-aurora-blob.b1{width:46vw;height:46vw;left:-12vw;top:-3%}
+  .aogi-aurora-blob.b1 i{background:radial-gradient(circle at 35% 35%,rgba(139,92,246,.78),transparent 66%);animation:auroraA 23s ease-in-out infinite}
+  .aogi-aurora-blob.b2{width:38vw;height:38vw;right:-10vw;top:16%}
+  .aogi-aurora-blob.b2 i{background:radial-gradient(circle at 60% 40%,rgba(34,211,238,.6),transparent 66%);animation:auroraB 29s ease-in-out infinite}
+  .aogi-aurora-blob.b3{width:52vw;height:52vw;left:18vw;top:36%}
+  .aogi-aurora-blob.b3 i{background:radial-gradient(circle at 45% 55%,rgba(99,102,241,.55),transparent 68%);animation:auroraC 33s ease-in-out infinite}
+  .aogi-aurora-blob.b4{width:34vw;height:34vw;right:4vw;top:57%}
+  .aogi-aurora-blob.b4 i{background:radial-gradient(circle at 50% 50%,rgba(52,211,153,.38),transparent 66%);animation:auroraB 27s ease-in-out infinite reverse}
+  .aogi-aurora-blob.b5{width:44vw;height:44vw;left:-8vw;top:79%}
+  .aogi-aurora-blob.b5 i{background:radial-gradient(circle at 40% 50%,rgba(124,58,237,.62),transparent 66%);animation:auroraC 31s ease-in-out infinite reverse}
+  /* Lapisan aurora khusus hero (hero setinggi ± satu layar) */
+  .aogi-hero .aogi-aurora-blob.b1{top:-12vh}
+  .aogi-hero .aogi-aurora-blob.b2{top:-4vh}
+  .aogi-hero .aogi-aurora-blob.b3{top:32vh}
   @keyframes auroraA{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(10vw,-7vh) scale(1.18)}66%{transform:translate(-7vw,9vh) scale(.9)}}
   @keyframes auroraB{0%,100%{transform:translate(0,0) scale(1.05)}45%{transform:translate(-11vw,10vh) scale(.88)}75%{transform:translate(6vw,-8vh) scale(1.2)}}
   @keyframes auroraC{0%,100%{transform:translate(0,0) scale(.95)}40%{transform:translate(12vw,8vh) scale(1.15)}80%{transform:translate(-9vw,-6vh) scale(1)}}
@@ -272,6 +280,7 @@
     <span class="aogi-aurora-blob b2"><i></i></span>
     <span class="aogi-aurora-blob b3"><i></i></span>
     <span class="aogi-aurora-blob b4"><i></i></span>
+    <span class="aogi-aurora-blob b5"><i></i></span>
   </div>
 
   <div class="aogi-devnote" role="status">
@@ -614,12 +623,38 @@
   root.classList.add('js');
 
   /* Saat pertama kali memasuki halaman dashboard, mulai dari atas halaman —
-     bukan dari posisi scroll terakhir (mis. bagian bawah halaman chat). */
+     bukan dari posisi scroll terakhir (mis. bagian bawah halaman chat).
+     Catatan: pada Streamlit, elemen yang menggulir bukan window, melainkan
+     kontainer internal (mis. [data-testid="stAppViewContainer"]) — jadi semua
+     kandidat kontainer digulirkan ke atas, diulang sejenak setelah layout
+     rerun selesai, dan berhenti begitu pengguna menggulir sendiri. */
   var FRESH_ENTRY = %%FRESH%%;
   if (FRESH_ENTRY) {
-    try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    var userScrolled = false;
+    function markUserScroll() { userScrolled = true; }
+    listen(window, 'wheel', markUserScroll, { passive: true });
+    listen(window, 'touchstart', markUserScroll, { passive: true });
+    listen(window, 'keydown', markUserScroll);
+    function scrollAllTop() {
+      if (userScrolled) return;
+      try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
+      var doc = document.scrollingElement || document.documentElement;
+      doc.scrollTop = 0;
+      document.body.scrollTop = 0;
+      var appView = document.querySelector('[data-testid="stAppViewContainer"]');
+      if (appView && appView.scrollHeight > appView.clientHeight + 8) appView.scrollTop = 0;
+      for (var sn = root.parentElement; sn; sn = sn.parentElement) {
+        if (sn.scrollHeight > sn.clientHeight + 8) sn.scrollTop = 0;
+      }
+    }
+    scrollAllTop();
+    if (window.requestAnimationFrame) {
+      requestAnimationFrame(function () { requestAnimationFrame(scrollAllTop); });
+    }
+    var scrollDelays = [80, 240, 500, 900, 1400];
+    for (var sd = 0; sd < scrollDelays.length; sd++) {
+      (function (ms) { window.setTimeout(scrollAllTop, ms); })(scrollDelays[sd]);
+    }
   }
 
   var removals = [];
