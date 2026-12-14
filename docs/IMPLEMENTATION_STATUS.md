@@ -23,6 +23,13 @@
 - [x] Preview server & endpoint preview — pengguna menjalankan aplikasi sendiri setelah unduh ZIP
 - [x] Eksekusi install/test/build/smoke oleh Testing Engineer — diganti analisis kode murni
 
+## Perbaikan mutakhir (13 Desember 2026)
+
+- Temuan `analysis-ai failed` yang diduplikasi ditutup: ketika analisis AI mendalam menemukan temuan blocking, temuannya memang disimpan sebagai bug tersendiri, tetapi record `analysis-ai` ikut diubah menjadi bug "analysis-ai gagal: analyze ai-deep-review" sehingga satu masalah dihitung dua kali dan seolah-olah AI-nya yang gagal. Record `analysis-ai` kini hanya jadi bukti analisis dan tidak pernah dijadikan bug. Kegagalan provider/output AI apa pun (error provider, JSON rusak, output kosong) tercatat sebagai `skipped` yang jujur, bukan crash atau temuan palsu.
+- Quality gate tidak lagi dihantui kegagalan lama: `release.py` memakai record terbaru untuk setiap pemeriksaan (category + command), sehingga analisis yang diperbaiki lalu lulus pada percobaan berikutnya menggantikan status iterasi sebelumnya, sementara kegagalan terbaru tetap jujur menggagalkan rilis. Sebelumnya semua record `failed` dari seluruh iterasi dihitung, sehingga build yang sudah diperbaiki tetap terkunci di `NEEDS ATTENTION`.
+- Kualitas output AI Developer ditingkatkan di sumbernya: prompt coding kini memuat kontrak kualitas eksplisit (data aplikasi persisten lewat storage, bukan session state; tampilan defensif; error basis data tertangani; jalur dibangun dari direktori tetap; format tanggal sebagai konstanta; tes memverifikasi `created_at`), dan prompt review/analisis AI hanya menerima temuan dengan skenario gagal konkret. Template deterministik `python_targets.py` diperkuat setara: `storage.py` menangani `sqlite3.Error` dengan pesan jelas dan `DB_PATH` berbasis `pathlib().resolve()`, aplikasi Streamlit memakai `DATE_FORMAT` + formatter `row_label` defensif + try/except, template FastAPI memakai `Path` tetap (menghapus pola `os.path.join(os.path.dirname(__file__), ...)` yang memicu temuan penelusuran direktori), dan seluruh template tes memverifikasi `created_at`.
+- Verifikasi: 187 automated tests lulus (9 baru: analisis AI tidak menduplikasi bug, kegagalan AI tercatat skipped, `_latest_records`, quality gate lolos setelah perbaikan dan tetap jujur memblokir, suite tes template lulus untuk streamlit+fastapi, dan pengaman defensif template tetap ada).
+
 ## Bukti verifikasi terakhir (10 Desember 2026)
 
 - 174 automated tests lulus; Python `compileall`, JavaScript `node --check`, harness UI-kit (`node tests/js/kit_harness.js`, jsdom, 42 pemeriksaan), harness composer repo (`node tests/js/composer_repo_harness.js`, 83 pemeriksaan), dan `git diff --check` bersih.
