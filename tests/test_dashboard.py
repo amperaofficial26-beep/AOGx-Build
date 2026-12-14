@@ -70,14 +70,23 @@ def test_dashboard_has_interactive_aurora_background():
     assert "aogi-aurora" in body
     assert "auroraA" in body and "auroraB" in body  # animasi drift
     assert "mousemove" in body  # blob mengikuti kursor
-    assert body.count("aogi-aurora-blob") >= 7  # lapisan hero + halaman
+    assert body.count("aogi-aurora-blob") >= 8  # lapisan hero + halaman
+    # Blob harus tersebar sampai bagian bawah halaman (persen), bukan hanya
+    # di dekat atas — agar aurora terlihat di semua posisi gulir.
+    assert "aogi-aurora-blob b5" in body
+    assert "top:79%" in body and "top:36%" in body
     # Logo resmi dengan cincin glow berputar mengelilinginya.
     assert "aogi-logo-ring" in body and "ringSpin" in body
 
 
 def test_dashboard_starts_at_top_on_entry():
     app = load_dashboard()
-    assert "FRESH_ENTRY = true" in dashboard_body(app)
+    body = dashboard_body(app)
+    assert "FRESH_ENTRY = true" in body
+    # Skrip harus men-scroll kontainer gulir internal Streamlit, bukan hanya
+    # window (window.scrollTo tidak menggulir stAppViewContainer).
+    assert "stAppViewContainer" in body
+    assert "scrollAllTop" in body
     # Render ulang di halaman yang sama (toggle sidebar) tidak melompat ke atas.
     next(b for b in app.button if b.key == "aogx_nav_toggle").click()
     app.run()
