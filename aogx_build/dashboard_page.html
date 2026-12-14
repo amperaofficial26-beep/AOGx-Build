@@ -47,8 +47,41 @@
   .aogi-btn-big{padding:17px 38px;font-size:.98rem;border-radius:16px}
   .aogi-btn-ghost{background:transparent}
 
+  /* ===== Aurora background interaktif ===== */
+  .aogi-aurora{position:absolute;inset:0;z-index:0;overflow:clip;pointer-events:none}
+  .aogi-hero .aogi-aurora{z-index:1}
+  .aogi-aurora-blob{position:absolute;display:block;will-change:transform}
+  .aogi-aurora-blob i{position:absolute;inset:0;display:block;border-radius:50%;filter:blur(58px);opacity:.44}
+  .aogi-aurora-blob.b1{width:46vw;height:46vw;left:-12vw;top:-14vh}
+  .aogi-aurora-blob.b1 i{background:radial-gradient(circle at 35% 35%,rgba(139,92,246,.75),transparent 66%);animation:auroraA 23s ease-in-out infinite}
+  .aogi-aurora-blob.b2{width:38vw;height:38vw;right:-10vw;top:-2vh}
+  .aogi-aurora-blob.b2 i{background:radial-gradient(circle at 60% 40%,rgba(34,211,238,.58),transparent 66%);animation:auroraB 29s ease-in-out infinite}
+  .aogi-aurora-blob.b3{width:52vw;height:52vw;left:18vw;top:34vh}
+  .aogi-aurora-blob.b3 i{background:radial-gradient(circle at 45% 55%,rgba(99,102,241,.52),transparent 68%);animation:auroraC 33s ease-in-out infinite}
+  .aogi-aurora-blob.b4{width:34vw;height:34vw;right:4vw;top:58vh}
+  .aogi-aurora-blob.b4 i{background:radial-gradient(circle at 50% 50%,rgba(52,211,153,.34),transparent 66%);animation:auroraB 27s ease-in-out infinite reverse}
+  @keyframes auroraA{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(10vw,-7vh) scale(1.18)}66%{transform:translate(-7vw,9vh) scale(.9)}}
+  @keyframes auroraB{0%,100%{transform:translate(0,0) scale(1.05)}45%{transform:translate(-11vw,10vh) scale(.88)}75%{transform:translate(6vw,-8vh) scale(1.2)}}
+  @keyframes auroraC{0%,100%{transform:translate(0,0) scale(.95)}40%{transform:translate(12vw,8vh) scale(1.15)}80%{transform:translate(-9vw,-6vh) scale(1)}}
+
+  /* ===== Pengumuman: masih dalam pengembangan ===== */
+  .aogi-devnote{position:relative;z-index:2;display:flex;align-items:center;gap:13px;
+    width:min(1180px,calc(100% - clamp(32px,7vw,110px)));margin:18px auto 0;padding:13px 16px;border-radius:16px;
+    border:1px solid rgba(251,191,36,.32);background:linear-gradient(120deg,rgba(251,191,36,.12),rgba(139,92,246,.1));
+    box-shadow:0 14px 40px rgba(0,0,0,.28)}
+  .aogi-devnote-ico{font-size:1.15rem;line-height:1}
+  .aogi-devnote p{margin:0;color:#c9d2e8;font-size:.78rem;line-height:1.65}
+  .aogi-devnote b{color:#fde68a}
+  .aogi-devnote-close{margin-left:auto;flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.05);color:#b7bfd6;font-size:1.05rem;line-height:1;transition:.25s ease}
+  .aogi-devnote-close:hover{color:#fff;border-color:rgba(255,255,255,.28)}
+  .aogi-devnote.hide{opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .35s ease,transform .35s ease}
+  .aogi-chip-dev{border-color:rgba(251,191,36,.35);color:#fde68a}
+  .aogi-chip-dev i{background:#fbbf24;box-shadow:0 0 10px rgba(251,191,36,.8)}
+
   /* ===== HERO ===== */
   .aogi-hero{position:relative;min-height:clamp(620px,94vh,920px);display:flex;align-items:center;padding:clamp(84px,11vh,130px) 0 60px;overflow:clip}
+  .aogi-marquee,.aogi-section,.aogi-hpin,.aogi-band,.aogi-final,.aogi-footer{position:relative}
   .aogi-hero-bg{position:absolute;inset:-12% -4%;z-index:0}
   .aogi-hero-bg img{width:100%;height:100%;object-fit:cover;opacity:.34;filter:saturate(1.15) contrast(1.05)}
   .aogi-hero-bg::after{content:"";position:absolute;inset:0;background:
@@ -71,9 +104,19 @@
   .aogi-chip i{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.8)}
 
   /* Logo + garis glow yang berjalan mengikuti pola logo */
-  .aogi-logo-wrap{position:relative;width:112px;height:112px}
-  .aogi-logo{width:112px;height:112px;display:block;border-radius:28px;
+  .aogi-logo-wrap{position:relative;width:112px;height:112px;display:grid;place-items:center}
+  .aogi-logo{position:relative;z-index:2;width:82%;height:82%;object-fit:contain;
     filter:drop-shadow(0 18px 42px rgba(124,58,237,.45))}
+  .aogi-logo-plate{position:absolute;inset:0;border-radius:28px;z-index:1;
+    background:linear-gradient(150deg,rgba(124,58,237,.34),rgba(14,165,233,.16) 60%,rgba(255,255,255,.05));
+    border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+  .aogi-logo-ring{position:absolute;inset:-8px;border-radius:50%;z-index:0;pointer-events:none;
+    border:3px solid transparent;border-top-color:#67e8f9;border-right-color:#c4b5fd;
+    box-shadow:0 0 22px rgba(139,92,246,.55),inset 0 0 12px rgba(103,232,249,.28);
+    animation:ringSpin 4.2s linear infinite}
+  .aogi-logo-ring.r2{inset:-15px;border-top-color:transparent;border-right-color:rgba(139,92,246,.5);
+    border-bottom-color:rgba(103,232,249,.42);animation-duration:7s;animation-direction:reverse}
+  @keyframes ringSpin{to{transform:rotate(360deg)}}
   .aogi-logo-halo{position:absolute;inset:-26px;border-radius:44px;pointer-events:none;
     background:radial-gradient(circle,rgba(139,92,246,.34),transparent 66%);animation:halo 3.4s ease-in-out infinite}
   @keyframes halo{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.1)}}
@@ -217,18 +260,36 @@
     .aogi-logo-wrap,.aogi-logo{width:88px;height:88px}
   }
   @media(prefers-reduced-motion:reduce){
-    .aogi-marquee-track,.aogi-orb,.aogi-logo-halo,.aogi-art-ring{animation:none!important}
+    .aogi-marquee-track,.aogi-orb,.aogi-logo-halo,.aogi-art-ring,.aogi-aurora-blob i,.aogi-logo-ring{animation:none!important}
     .js .aogi-reveal{opacity:1;transform:none;transition:none}
   }
 </style>
 
 <div class="aogi-dash">
   <div class="aogi-sprogress" aria-hidden="true"><i></i></div>
+  <div class="aogi-aurora" aria-hidden="true">
+    <span class="aogi-aurora-blob b1"><i></i></span>
+    <span class="aogi-aurora-blob b2"><i></i></span>
+    <span class="aogi-aurora-blob b3"><i></i></span>
+    <span class="aogi-aurora-blob b4"><i></i></span>
+  </div>
+
+  <div class="aogi-devnote" role="status">
+    <span class="aogi-devnote-ico" aria-hidden="true">&#128681;</span>
+    <p><b>Aplikasi ini masih dalam proses pengembangan.</b> AOGx Build terus dikembangkan oleh
+      AOGI &mdash; fitur, tampilan, dan hasil build dapat berubah dari waktu ke waktu.</p>
+    <button type="button" class="aogi-devnote-close" aria-label="Tutup pengumuman">&times;</button>
+  </div>
 
   <!-- ============ HERO ============ -->
   <header class="aogi-hero" id="atas">
     <div class="aogi-hero-bg" aria-hidden="true">
       <img data-para="0.10" src="%%HERO%%" alt="">
+    </div>
+    <div class="aogi-aurora" aria-hidden="true">
+      <span class="aogi-aurora-blob b1"><i></i></span>
+      <span class="aogi-aurora-blob b2"><i></i></span>
+      <span class="aogi-aurora-blob b3"><i></i></span>
     </div>
     <div class="aogi-orb aogi-orb-1" data-para="-0.16" aria-hidden="true"></div>
     <div class="aogi-orb aogi-orb-2" data-para="0.12" aria-hidden="true"></div>
@@ -236,7 +297,10 @@
       <div class="aogi-hero-copy">
         <div class="aogi-eyebrow">Dibuat oleh AOGI &mdash; Ampera Official Group Ind.</div>
         <div class="aogi-logo-wrap">
-          <img class="aogi-logo" src="%%LOGO_SVG%%" alt="Logo AOGx Build dengan garis glow yang berjalan mengikuti pola logo">
+          <div class="aogi-logo-ring" aria-hidden="true"></div>
+          <div class="aogi-logo-ring r2" aria-hidden="true"></div>
+          <div class="aogi-logo-plate" aria-hidden="true"></div>
+          <img class="aogi-logo" src="%%LOGO_WHITE%%" alt="Logo resmi AOGx Build">
           <div class="aogi-logo-halo" aria-hidden="true"></div>
         </div>
         <h1 class="aogi-h1">
@@ -256,6 +320,7 @@
           <span class="aogi-chip"><i></i>9 Agent AI Spesialis</span>
           <span class="aogi-chip"><i></i>6 Target Build</span>
           <span class="aogi-chip"><i></i>Quality Gate Berbasis Bukti</span>
+          <span class="aogi-chip aogi-chip-dev"><i></i>&#128681; Dalam Pengembangan Aktif</span>
         </div>
       </div>
       <div class="aogi-hero-art">
@@ -548,6 +613,15 @@
   if (!root) return;
   root.classList.add('js');
 
+  /* Saat pertama kali memasuki halaman dashboard, mulai dari atas halaman —
+     bukan dari posisi scroll terakhir (mis. bagian bawah halaman chat). */
+  var FRESH_ENTRY = %%FRESH%%;
+  if (FRESH_ENTRY) {
+    try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }
+
   var removals = [];
   function listen(target, ev, fn, opts) {
     target.addEventListener(ev, fn, opts || false);
@@ -675,6 +749,27 @@
     [].slice.call(root.querySelectorAll('[data-count]')).forEach(function (el) { cio.observe(el); });
   } else {
     [].slice.call(root.querySelectorAll('[data-count]')).forEach(countUp);
+  }
+
+  /* Aurora interaktif: blob perlahan mengikuti pergerakan kursor */
+  var auroraBlobs = [].slice.call(root.querySelectorAll('.aogi-aurora-blob'));
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (auroraBlobs.length && !reduceMotion) {
+    listen(window, 'mousemove', function (e) {
+      var cx = e.clientX / window.innerWidth - 0.5;
+      var cy = e.clientY / window.innerHeight - 0.5;
+      for (var i = 0; i < auroraBlobs.length; i++) {
+        var f = (i + 1) * 13;
+        auroraBlobs[i].style.transform = 'translate3d(' + (cx * f).toFixed(1) + 'px,' + (cy * f).toFixed(1) + 'px,0)';
+      }
+    }, { passive: true });
+  }
+
+  /* Pengumuman "masih dalam pengembangan" bisa ditutup */
+  var devnote = root.querySelector('.aogi-devnote');
+  var devnoteClose = root.querySelector('.aogi-devnote-close');
+  if (devnote && devnoteClose) {
+    listen(devnoteClose, 'click', function () { devnote.classList.add('hide'); });
   }
 
   /* Tombol Get Started -> halaman Agent (klik tombol Streamlit tersembunyi) */

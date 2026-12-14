@@ -1100,6 +1100,9 @@ def main() -> None:
     if page == "dashboard":
         render_dashboard()
         return
+    # Keluar dari dashboard: penanda dilepas agar saat kembali, halaman
+    # dimulai lagi dari atas (bukan dari posisi scroll terakhir).
+    st.session_state.pop("aogi_dashboard_seen", None)
     if page != "agent":
         return  # Task, Support, dan Settings sengaja dikosongkan dulu
     # A new OAuth tab has a different Streamlit session. Relay its callback to
