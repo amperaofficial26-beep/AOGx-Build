@@ -27,6 +27,7 @@ class Skill:
     guidance: str
     roles: tuple[str, ...] = ("developer",)
     targets: tuple[str, ...] = ("*",)
+    sources: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not _SKILL_ID.match(self.id or ""):
@@ -47,7 +48,7 @@ class Skill:
         return role_ok and target_ok
 
     @classmethod
-    def from_markdown(cls, text: str) -> "Skill":
+    def from_markdown(cls, text: str, *, base_dir: Path | None = None) -> "Skill":
         """Bangun skill dari berkas plugin Markdown ber-frontmatter.
 
         Format::
@@ -59,8 +60,12 @@ class Skill:
             category: code_quality
             roles: developer, code_reviewer
             targets: *
+            includes: reference/01-scroll.md, reference/02-cursor.md
             ---
             Guidance body (the professional rules) ...
+
+        ``includes`` berisi berkas referensi (relatif terhadap ``base_dir``)
+        yang digabungkan ke panduan — mis. "gudang efek" per kategori.
         """
         parts = text.split("---", 2)
         if len(parts) != 3 or parts[0].strip():
@@ -80,6 +85,22 @@ class Skill:
         body = parts[2].strip()
         roles = tuple(v.strip() for v in meta.get("roles", "developer").split(",") if v.strip())
         targets = tuple(v.strip() for v in meta.get("targets", "*").split(",") if v.strip())
+        includes = tuple(v.strip() for v in meta.get("includes", "").split(",") if v.strip())
+        sources: tuple[str, ...] = ()
+        if includes:
+            if base_dir is None:
+                raise ValueError("Skill 'includes' requires a base_dir to resolve reference files")
+            base = Path(base_dir).resolve()
+            chunks = [body]
+            for relative in includes:
+                candidate = (base / relative).resolve()
+                if not candidate.is_relative_to(base):
+                    raise ValueError(f"Skill include escapes the skill directory: {relative!r}")
+                if not candidate.is_file():
+                    raise ValueError(f"Skill include not found: {relative!r}")
+                chunks.append(candidate.read_text(encoding="utf-8").strip())
+            body = "\n\n".join(chunks)
+            sources = includes
         return cls(
             id=meta["id"],
             name=meta["name"],
@@ -88,6 +109,7 @@ class Skill:
             guidance=body,
             roles=roles,
             targets=targets,
+            sources=sources,
         )
 
 
@@ -128,15 +150,24 @@ class SkillRegistry:
         return "\n".join(lines).rstrip()
 
     def load_markdown_dir(self, directory: Path, *, strict: bool = True) -> list[str]:
-        """Muat semua ``*.md`` di ``directory`` sebagai skill plugin.
+        """Muat skill plugin dari ``directory``.
 
-        Mengembalikan daftar id yang termuat. Pada ``strict=False``, berkas
-        yang frontmatter-nya rusak dilewati tanpa error (aman untuk auto-load).
+        Dua bentuk yang didukung:
+
+        - berkas ``*.md`` langsung di folder (skill satu berkas);
+        - subfolder berisi ``SKILL.md`` (folder skill) — boleh memakai
+          ``includes:`` untuk menarik berkas referensi di sebelahnya.
+
+        Berkas ``README.md`` (dokumentasi) dilewati. Mengembalikan daftar id
+        yang termuat; pada ``strict=False``, berkas rusak dilewati tanpa error.
         """
+        base = Path(directory)
+        candidates = [p for p in sorted(base.glob("*.md")) if p.name.lower() != "readme.md"]
+        candidates += [p / "SKILL.md" for p in sorted(base.iterdir()) if p.is_dir() and (p / "SKILL.md").is_file()]
         loaded: list[str] = []
-        for path in sorted(Path(directory).glob("*.md")):
+        for path in candidates:
             try:
-                skill = Skill.from_markdown(path.read_text(encoding="utf-8"))
+                skill = Skill.from_markdown(path.read_text(encoding="utf-8"), base_dir=path.parent)
             except ValueError:
                 if strict:
                     raise

@@ -23,6 +23,13 @@
 - [x] Preview server & endpoint preview — pengguna menjalankan aplikasi sendiri setelah unduh ZIP
 - [x] Eksekusi install/test/build/smoke oleh Testing Engineer — diganti analisis kode murni
 
+## Skill Interactive Effects + gudang efek (13 Desember 2026)
+
+- Plugin baru `aogx_build/skills/packs/interactive-effects/` dengan struktur **satu skill utama + file referensi per kategori**: `SKILL.md` berisi **aturan memilih efek menurut jenis aplikasi** (alat/kalkulator → efek ringan & cepat; landing page/portofolio → efek scroll, teks, 3D lebih ramai; dashboard → grafik interaktif + transisi halus; game/acara → partikel, fisika, suara; form/CRUD → micro-interaction; semua → lancar di HP, `prefers-reduced-motion`, efek tidak pernah mengganggu fungsi utama) plus **alur otomatis**: AI mengenali jenis aplikasi, memilih 3-6 efek sendiri, lalu langsung membangun tanpa bertanya soal efek (contoh bawaan: "buatkan aplikasi penghitung uang" → odometer, tombol membal + ripple, getar + bunyi dengan tombol mute, confetti saat target).
+- **Gudang efek** (referensi/01-08): 8 kategori hasil transkripsi penuh materi interaktif (scroll, kursor, teks, visual, transisi, komponen, sensor, teknik/pustaka) — ±170 resep efek yang dipilih AI.
+- Sistem skill diperpanjang: frontmatter `includes:` menarik file referensi ke dalam panduan skill (path aman, anti-escape), dan `load_markdown_dir` kini mendukung **folder skill** (`subfolder/SKILL.md`) + melewati `README.md`.
+- Verifikasi: 206 automated tests lulus (4 baru: gudang efek lengkap terlampir, resolusi `includes`, penolakan path escape, folder skill + README dilewati).
+
 ## Skill pack profesional bawaan (13 Desember 2026)
 
 - Modul baru `aogx_build/skills/`: sistem **skill pack** yang melampirkan standar profesional ke system prompt agent — membuat hasil AI (kode, review, analisis, patch) lebih rapi dan profesional. Enam skill bawaan: Professional UI & UX, Clean Code & Architecture, Robust Testing, Security Basics, Professional API Contract, dan Professional Data Persistence.

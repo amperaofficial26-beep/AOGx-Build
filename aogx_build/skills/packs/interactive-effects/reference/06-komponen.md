@@ -1,0 +1,28 @@
+# Gudang Efek 06 - Komponen Interaktif
+
+- Carousel / slider (drag, auto, parallax)
+- Gallery grid / masonry dengan filter animasi
+- Flip card
+- Stacked / swipe cards (ala Tinder)
+- Before-after slider
+- Timeline interaktif
+- Tooltip / popover animasi
+- Toast / notifikasi
+- Form dengan validasi animasi / floating label
+- Toggle, switch, checkbox animasi
+- Rating bintang interaktif
+- Progress ring / skill bar
+- Kalkulator / konfigurator interaktif
+- Chart interaktif (hover, zoom)
+- Peta interaktif
+- Kuis / mini game
+- Chatbot / widget AI
+- Terminal tersembunyi
+- Mode kacau / easter egg
+- Konami code / kode rahasia
+- Search live dengan hasil animasi
+- Drag and drop (urutkan, kanban)
+- Copy-to-clipboard dengan umpan balik animasi
+- Share / like animasi (hati meledak)
+- 3D model viewer (putar, zoom)
+- Product viewer 360 derajat

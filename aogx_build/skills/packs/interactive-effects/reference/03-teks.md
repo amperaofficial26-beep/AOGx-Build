@@ -1,0 +1,21 @@
+# Gudang Efek 03 - Teks dan Tipografi
+
+- Text assemble dari huruf terbang
+- Typewriter effect
+- Text scramble / decode
+- Glitch text / RGB split
+- Kinetic typography
+- Split text per huruf / kata / baris
+- Variable font animation (bobot berubah saat hover/scroll)
+- Text stroke outline
+- Text gradient animasi
+- Text marquee
+- Rotating words (kata bergantian)
+- Text on path (teks mengikuti kurva SVG)
+- Neon glow flicker
+- Text wave / sinus
+- Counter / odometer
+- Blur-to-sharp reveal
+- Text shatter / pecah
+- Highlighter sweep (stabilo muncul)
+- Font berbeda per bagian
