@@ -23,6 +23,14 @@
 - [x] Preview server & endpoint preview — pengguna menjalankan aplikasi sendiri setelah unduh ZIP
 - [x] Eksekusi install/test/build/smoke oleh Testing Engineer — diganti analisis kode murni
 
+## Skill pack profesional bawaan (13 Desember 2026)
+
+- Modul baru `aogx_build/skills/`: sistem **skill pack** yang melampirkan standar profesional ke system prompt agent — membuat hasil AI (kode, review, analisis, patch) lebih rapi dan profesional. Enam skill bawaan: Professional UI & UX, Clean Code & Architecture, Robust Testing, Security Basics, Professional API Contract, dan Professional Data Persistence.
+- Skill dimuat otomatis per peran dan target: Developer menerima seluruh pack, Code Reviewer menerima 4 pack, Testing Engineer dan Debugging menerima pack yang relevan. Developer juga mencatat event `skills_applied` (nama + id skill) sebagai bukti di log tugas.
+- Mendukung **plugin**: taruh berkas skill Markdown ber-frontmatter di `aogx_build/skills/packs/` (atau muat folder lain via `SkillRegistry.load_markdown_dir`) untuk menambah standar tanpa mengubah kode; berkas rusak dilewati dengan aman saat auto-load.
+- Titik integrasi: `developer.py` (`developer_system_prompt`), `reviewer.py` (`review_system_prompt`), prompt analisis mendalam `testing.py`, dan prompt patch `debugging.py` — kontrak kualitas lama tetap utuh.
+- Verifikasi: 202 automated tests lulus (13 baru di `tests/test_skills.py`: kelengkapan pack bawaan, filter peran/target, wildcard, validasi skill, frontmatter Markdown, mode strict/lenient loader, dan integrasi prompt developer/reviewer).
+
 ## Perbaikan mutakhir (13 Desember 2026)
 
 - Temuan `analysis-ai failed` yang diduplikasi ditutup: ketika analisis AI mendalam menemukan temuan blocking, temuannya memang disimpan sebagai bug tersendiri, tetapi record `analysis-ai` ikut diubah menjadi bug "analysis-ai gagal: analyze ai-deep-review" sehingga satu masalah dihitung dua kali dan seolah-olah AI-nya yang gagal. Record `analysis-ai` kini hanya jadi bukti analisis dan tidak pernah dijadikan bug. Kegagalan provider/output AI apa pun (error provider, JSON rusak, output kosong) tercatat sebagai `skipped` yang jujur, bukan crash atau temuan palsu.

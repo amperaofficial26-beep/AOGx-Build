@@ -6,9 +6,25 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ..providers.base import BudgetExceeded, NoProviderConfigured, ProviderError
+from ..skills import skill_prompt_section, skills_for
 from ..targets import get_target
 from ..utils import extract_json, json_dumps
 from .base import AgentContext, BaseAgent
+
+
+def developer_system_prompt(target: str | None = None) -> str:
+    """System prompt Developer: kontrak mutu + skill pack profesional."""
+    return (
+        "You are a senior software engineer. Return ONLY valid JSON in the form {\"files\": [{\"path\": \"relative/path\", \"content\": \"complete file content\"}]}. Generate complete, runnable files. Never include API keys or secrets. Only write paths you own. "
+        "Quality requirements: "
+        "(1) persist application data through the provided storage/database layer so it survives restarts — never keep application data only in web session state; "
+        "(2) validate every input and defensively format every displayed value (safe lookups, type coercion, sensible defaults) — never assume stored data is well-formed; "
+        "(3) handle storage/database errors explicitly and surface clear messages to the user instead of crashing; "
+        "(4) build file and database paths from fixed, resolved base directories — never construct paths from user input or unvalidated environment variables; "
+        "(5) define date/time formats as named constants (e.g. DATE_FORMAT = '%Y-%m-%d') and use them consistently; "
+        "(6) include unit tests that assert behavior AND derived fields such as created_at timestamps."
+        + skill_prompt_section("developer", target)
+    )
 
 
 class DeveloperAgent(BaseAgent):
@@ -21,20 +37,20 @@ class DeveloperAgent(BaseAgent):
         provider_used = None
         model_used = None
         mode = "deterministic"
+        applied_skills = skills_for("developer", adapter.id)
+        if applied_skills:
+            context.event(
+                "skills_applied",
+                "Skill pack profesional diterapkan: " + ", ".join(skill.name for skill in applied_skills),
+                data={"skills": [skill.id for skill in applied_skills]},
+            )
         if context.providers.has_route("coding"):
             context.event("code_generation_started", f"Developer meminta model coding untuk {len(owned_paths)} path yang dimiliki.")
             try:
                 response = context.providers.complete(
                     "coding",
                     [
-                        {"role": "system", "content": "You are a senior software engineer. Return ONLY valid JSON in the form {\"files\": [{\"path\": \"relative/path\", \"content\": \"complete file content\"}]}. Generate complete, runnable files. Never include API keys or secrets. Only write paths you own. "
-                         "Quality requirements: "
-                         "(1) persist application data through the provided storage/database layer so it survives restarts — never keep application data only in web session state; "
-                         "(2) validate every input and defensively format every displayed value (safe lookups, type coercion, sensible defaults) — never assume stored data is well-formed; "
-                         "(3) handle storage/database errors explicitly and surface clear messages to the user instead of crashing; "
-                         "(4) build file and database paths from fixed, resolved base directories — never construct paths from user input or unvalidated environment variables; "
-                         "(5) define date/time formats as named constants (e.g. DATE_FORMAT = '%Y-%m-%d') and use them consistently; "
-                         "(6) include unit tests that assert behavior AND derived fields such as created_at timestamps."},
+                        {"role": "system", "content": developer_system_prompt(adapter.id)},
                         {"role": "user", "content": f"Target: {adapter.name}\nOwned paths: {json_dumps(owned_paths)}\nSpecification:\n{json_dumps(context.specification)}\nArchitecture:\n{json_dumps(context.architecture)}"},
                     ],
                     project_id=context.project_id,
