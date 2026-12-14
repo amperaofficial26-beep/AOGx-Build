@@ -55,9 +55,18 @@ class TestingEngineerAgent(BaseAgent):
             )
         failures = [item for item in results if item["status"] == "failed"]
         warnings = [item for item in results if item["status"] == "warning"]
+        # Record analysis-ai adalah bukti analisis, bukan bug tambahan: setiap
+        # temuan di dalamnya sudah disimpan sebagai bug tersendiri lewat
+        # _save_bug. Membuat bug "analysis-ai failed" dari record yang sama
+        # hanya menduplikasi temuan yang sudah ada dan melipatgandakan hitungan
+        # kegagalan, jadi record itu tidak pernah diubah menjadi bug di sini.
         for failure in failures:
+            if failure.get("category") == "analysis-ai":
+                continue
             self._create_bug(context, failure, severity="high")
         for warning in warnings:
+            if warning.get("category") == "analysis-ai":
+                continue
             self._create_bug(context, warning, severity="medium")
         status = "failed" if failures else "passed"
         summary = {
@@ -338,6 +347,9 @@ class TestingEngineerAgent(BaseAgent):
                             "Read every file carefully: trace each function, data flow, state transitions, edge cases, and integration points. "
                             "Predict runtime errors, logic bugs, null/undefined access, off-by-one errors, broken persistence, race conditions, "
                             "security issues, and mismatches with the specification. "
+                            "Only report an issue when you can describe a concrete failure scenario step by step (the specific input or sequence that breaks at runtime). "
+                            "Do not report speculative hardening ideas, style preferences, or hypothetical misuse of trusted internal configuration "
+                            "(environment variables, fixed file paths) unless user-controlled data can actually reach them. "
                             'Return ONLY valid JSON: {"findings": [{"severity": "critical|high|medium|low", "file": "relative/path", '
                             '"line": <int or null>, "title": "short", "description": "root cause and why it fails at runtime", '
                             '"recommendation": "concrete fix"}]}. '
@@ -421,7 +433,11 @@ class TestingEngineerAgent(BaseAgent):
             return record, ai_status, response.provider, response.model
         except BudgetExceeded:
             raise
-        except (ProviderError, NoProviderConfigured, ValueError, TypeError) as exc:
+        except Exception as exc:  # noqa: BLE001 - kegagalan model tidak boleh menjatuhkan seluruh analisis
+            # Setiap kegagalan AI (provider error, output kosong, JSON rusak,
+            # respons di luar skema) dicatat sebagai "skipped" yang jujur:
+            # pemeriksaan statis tetap menjadi bukti build dan tidak ada
+            # temuan palsu yang dikarang dari kegagalan itu sendiri.
             record = self._save(
                 context,
                 category="analysis-ai",

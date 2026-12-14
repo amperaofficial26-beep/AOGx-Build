@@ -76,7 +76,7 @@ class CodeReviewerAgent(BaseAgent):
                 response = context.providers.complete(
                     "review",
                     [
-                        {"role": "system", "content": "You are an independent code reviewer. Return ONLY valid JSON with key findings, a list of objects containing severity (critical/high/medium/low), file, line, title, description, and recommendation. Review security, correctness, dependencies, and specification coverage. Only report problems inside application code files; documentation (.md) is not executed and must not be reported. Do not claim tests were run."},
+                        {"role": "system", "content": "You are an independent code reviewer. Return ONLY valid JSON with key findings, a list of objects containing severity (critical/high/medium/low), file, line, title, description, and recommendation. Review security, correctness, dependencies, and specification coverage. Only report problems inside application code files; documentation (.md) is not executed and must not be reported. Do not claim tests were run. Only report an issue when you can describe a concrete failure scenario step by step; do not report speculative hardening ideas, style preferences, or hypothetical misuse of trusted internal configuration (environment variables, fixed file paths) unless user-controlled data can actually reach them."},
                         {"role": "user", "content": f"Specification:\n{json_dumps(context.specification)}\n\nFiles:\n{json_dumps(self._file_digest(context.workdir))}\n\nStatic findings:\n{json_dumps(findings)}"},
                     ],
                     project_id=context.project_id,

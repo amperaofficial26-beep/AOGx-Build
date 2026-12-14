@@ -27,7 +27,14 @@ class DeveloperAgent(BaseAgent):
                 response = context.providers.complete(
                     "coding",
                     [
-                        {"role": "system", "content": "You are a senior software engineer. Return ONLY valid JSON in the form {\"files\": [{\"path\": \"relative/path\", \"content\": \"complete file content\"}]}. Generate complete, runnable files. Never include API keys or secrets. Only write paths you own."},
+                        {"role": "system", "content": "You are a senior software engineer. Return ONLY valid JSON in the form {\"files\": [{\"path\": \"relative/path\", \"content\": \"complete file content\"}]}. Generate complete, runnable files. Never include API keys or secrets. Only write paths you own. "
+                         "Quality requirements: "
+                         "(1) persist application data through the provided storage/database layer so it survives restarts — never keep application data only in web session state; "
+                         "(2) validate every input and defensively format every displayed value (safe lookups, type coercion, sensible defaults) — never assume stored data is well-formed; "
+                         "(3) handle storage/database errors explicitly and surface clear messages to the user instead of crashing; "
+                         "(4) build file and database paths from fixed, resolved base directories — never construct paths from user input or unvalidated environment variables; "
+                         "(5) define date/time formats as named constants (e.g. DATE_FORMAT = '%Y-%m-%d') and use them consistently; "
+                         "(6) include unit tests that assert behavior AND derived fields such as created_at timestamps."},
                         {"role": "user", "content": f"Target: {adapter.name}\nOwned paths: {json_dumps(owned_paths)}\nSpecification:\n{json_dumps(context.specification)}\nArchitecture:\n{json_dumps(context.architecture)}"},
                     ],
                     project_id=context.project_id,

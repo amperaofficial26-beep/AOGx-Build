@@ -9,6 +9,25 @@ from ..utils import is_code_path, json_dumps, now_iso
 from .base import AgentContext, BaseAgent
 
 
+def _latest_records(tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Record terbaru untuk setiap pemeriksaan (category + command).
+
+    Retry task dan loop perbaikan menulis record baru untuk pemeriksaan yang
+    sama. Hanya record terakhir yang mewakili status mutakhir build: analisis
+    yang diperbaiki lalu lulus tidak boleh dihantui kegagalan iterasi lama,
+    tetapi kegagalan terbaru tetap jujur menggagalkan quality gate.
+    """
+    latest: dict[tuple[str, str], dict[str, Any]] = {}
+    for test in sorted(tests, key=lambda item: str(item.get("created_at") or "")):
+        try:
+            meta = json.loads(test.get("command") or "{}")
+        except (TypeError, ValueError):
+            meta = {}
+        key = (str(meta.get("category") or "unknown"), str(test.get("command") or ""))
+        latest[key] = test
+    return list(latest.values())
+
+
 class ReleaseManagerAgent(BaseAgent):
     role = "release_manager"
 
@@ -33,11 +52,12 @@ class ReleaseManagerAgent(BaseAgent):
             if bug["status"] == "open"
             and bug["severity"] in {"medium", "low", "info"}
         ]
-        failed_tests = [test for test in tests if test["status"] == "failed"]
-        categories = {json.loads(test["command"]).get("category", "unknown") for test in tests if test["status"] in {"passed", "failed"}}
+        latest_tests = _latest_records(tests)
+        failed_tests = [test for test in latest_tests if test["status"] == "failed"]
+        categories = {json.loads(test["command"]).get("category", "unknown") for test in latest_tests if test["status"] in {"passed", "failed"}}
         required_categories = {"analysis-static", "ui-static"}
         ai_required = context.providers.has_route("review")
-        ai_records = [test for test in tests if json.loads(test["command"]).get("category") == "analysis-ai"]
+        ai_records = [test for test in latest_tests if json.loads(test["command"]).get("category") == "analysis-ai"]
         ai_analysis_ok = (not ai_required) or any(test["status"] == "passed" for test in ai_records)
         # Provider yang sedang tidak tersedia (rate limit/down) hanya dicatat
         # sebagai limitasi: pemeriksaan statis tetap jadi bukti build.

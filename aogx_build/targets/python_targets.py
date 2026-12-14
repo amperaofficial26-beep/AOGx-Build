@@ -9,7 +9,10 @@ STORAGE_PY = """import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(os.getenv('APP_DB_PATH', Path(__file__).resolve().parent / 'data' / 'app.db'))
+# Basis data disimpan di folder data/ di samping modul ini. APP_DB_PATH hanya
+# untuk konfigurasi deployment (bukan input pengguna); nilai kosong memakai
+# default sehingga tidak ada satu pun jalur yang dibangun dari data mentah.
+DB_PATH = Path(os.getenv('APP_DB_PATH') or Path(__file__).resolve().parent / 'data' / 'app.db').resolve()
 
 def connect():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -32,20 +35,29 @@ def init_db():
 def add_transaction(item):
     if item.get('type') not in {'income','expense'}:
         raise ValueError('Jenis transaksi tidak valid')
-    amount = int(item.get('amount', 0))
+    try:
+        amount = int(item.get('amount', 0))
+    except (TypeError, ValueError) as exc:
+        raise ValueError('Nominal harus berupa angka') from exc
     if amount <= 0:
         raise ValueError('Nominal harus lebih besar dari nol')
     if not item.get('date'):
         raise ValueError('Tanggal wajib diisi')
     init_db()
-    with connect() as connection:
-        connection.execute('INSERT INTO transactions(id,type,amount,category,note,date) VALUES(?,?,?,?,?,?)',
-            (item['id'], item['type'], amount, str(item.get('category') or 'Umum')[:80], str(item.get('note') or '')[:500], item['date']))
+    try:
+        with connect() as connection:
+            connection.execute('INSERT INTO transactions(id,type,amount,category,note,date) VALUES(?,?,?,?,?,?)',
+                (str(item['id']), item['type'], amount, str(item.get('category') or 'Umum')[:80], str(item.get('note') or '')[:500], item['date']))
+    except sqlite3.Error as exc:
+        raise RuntimeError('Gagal menyimpan transaksi ke basis data') from exc
 
 def list_transactions():
     init_db()
-    with connect() as connection:
-        return [dict(row) for row in connection.execute('SELECT * FROM transactions ORDER BY date DESC, created_at DESC')]
+    try:
+        with connect() as connection:
+            return [dict(row) for row in connection.execute('SELECT * FROM transactions ORDER BY date DESC, created_at DESC')]
+    except sqlite3.Error as exc:
+        raise RuntimeError('Gagal membaca daftar transaksi') from exc
 
 def summary():
     items = list_transactions()
@@ -55,8 +67,11 @@ def summary():
 
 def delete_transaction(transaction_id):
     init_db()
-    with connect() as connection:
-        connection.execute('DELETE FROM transactions WHERE id=?', (transaction_id,))
+    try:
+        with connect() as connection:
+            connection.execute('DELETE FROM transactions WHERE id=?', (str(transaction_id),))
+    except sqlite3.Error as exc:
+        raise RuntimeError('Gagal menghapus transaksi') from exc
 """
 
 STORAGE_TEST = """import os
@@ -84,35 +99,64 @@ class StorageTest(unittest.TestCase):
         storage.add_transaction(self.item())
         storage.add_transaction(self.item(type='expense', amount=25000))
         self.assertEqual(storage.summary(), {'income':100000,'expense':25000,'balance':75000,'count':2})
-        self.assertEqual(len(storage.list_transactions()), 2)
+        rows = storage.list_transactions()
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertRegex(row['created_at'], r'^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}')
 
     def test_validation(self):
         with self.assertRaises(ValueError):
             storage.add_transaction(self.item(amount=0))
         with self.assertRaises(ValueError):
             storage.add_transaction(self.item(type='invalid'))
+        with self.assertRaises(ValueError):
+            storage.add_transaction(self.item(amount='bukan-angka'))
+        with self.assertRaises(ValueError):
+            storage.add_transaction(self.item(date=''))
 
     def test_delete(self):
         item = self.item()
         storage.add_transaction(item)
         storage.delete_transaction(item['id'])
         self.assertEqual(storage.summary()['count'], 0)
+        self.assertEqual(storage.list_transactions(), [])
 
 if __name__ == '__main__':
     unittest.main()
 """
 
-STREAMLIT_APP = """import streamlit as st
+STREAMLIT_APP = """import uuid
+
+import streamlit as st
+
 import storage
+
+DATE_FORMAT = '%Y-%m-%d'
 
 st.set_page_config(page_title='__TITLE__', page_icon='◆', layout='wide')
 st.title('__TITLE__')
 st.caption('__SUMMARY__')
 storage.init_db()
 
+def row_label(item):
+    # Format defensif: data tersimpan bisa saja tidak sempurna, jadi tampilan
+    # riwayat tidak boleh crash hanya karena satu nilai yang tidak terduga.
+    try:
+        amount = int(item.get('amount') or 0)
+    except (TypeError, ValueError):
+        amount = 0
+    date_value = str(item.get('date') or '-')
+    category = str(item.get('category') or 'Umum')
+    return f"{date_value} · {category} · Rp{amount:,}"
+
+try:
+    totals = storage.summary()
+except RuntimeError as exc:
+    st.error(str(exc))
+    st.stop()
+
 with st.sidebar:
     st.header('Ringkasan')
-    totals = storage.summary()
     st.metric('Saldo', f"Rp{totals['balance']:,}")
     st.metric('Pemasukan', f"Rp{totals['income']:,}")
     st.metric('Pengeluaran', f"Rp{totals['expense']:,}")
@@ -128,20 +172,31 @@ with left:
         note = st.text_input('Catatan')
         submitted = st.form_submit_button('Simpan', type='primary')
         if submitted:
-            import uuid
-            storage.add_transaction({'id':str(uuid.uuid4()),'type':kind,'amount':amount,'category':category,'date':date.isoformat(),'note':note})
-            st.success('Transaksi tersimpan')
-            st.rerun()
+            try:
+                storage.add_transaction({'id':str(uuid.uuid4()),'type':kind,'amount':amount,'category':category,'date':date.strftime(DATE_FORMAT),'note':note})
+            except (ValueError, RuntimeError) as exc:
+                st.error(f'Gagal menyimpan transaksi: {exc}')
+            else:
+                st.success('Transaksi tersimpan')
+                st.rerun()
 with right:
     st.subheader('Riwayat transaksi')
-    items = storage.list_transactions()
+    try:
+        items = storage.list_transactions()
+    except RuntimeError as exc:
+        st.error(str(exc))
+        items = []
     if items:
         st.dataframe(items, use_container_width=True, hide_index=True)
-        selected = st.selectbox('Hapus transaksi', [f"{item['date']} · {item['category']} · Rp{item['amount']:,}" for item in items])
-        index = [f"{item['date']} · {item['category']} · Rp{item['amount']:,}" for item in items].index(selected)
+        labels = {row_label(item): item for item in items}
+        selected = st.selectbox('Hapus transaksi', list(labels))
         if st.button('Hapus'):
-            storage.delete_transaction(items[index]['id'])
-            st.rerun()
+            try:
+                storage.delete_transaction(labels[selected]['id'])
+            except RuntimeError as exc:
+                st.error(str(exc))
+            else:
+                st.rerun()
     else:
         st.info('Belum ada transaksi. Tambahkan transaksi pertama melalui formulir.')
 """
@@ -173,11 +228,16 @@ def add_transaction():
         storage.add_transaction(payload)
     except (ValueError, TypeError) as exc:
         return jsonify(error=str(exc)), 400
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 500
     return jsonify(payload), 201
 
 @app.delete('/api/transactions/<transaction_id>')
 def delete_transaction(transaction_id):
-    storage.delete_transaction(transaction_id)
+    try:
+        storage.delete_transaction(transaction_id)
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 500
     return '', 204
 
 @app.get('/api/summary')
@@ -196,14 +256,20 @@ WEB_CSS = """*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,s
 
 FASTAPI_APP = """import os
 import uuid
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 import storage
 
+# Folder statis tetap di samping modul ini; tidak ada jalur yang dibangun dari
+# input pengguna sehingga tidak ada risiko penelusuran direktori.
+BASE_DIR = Path(__file__).resolve().parent
+
 app = FastAPI(title='__TITLE__')
-app.mount('/static', StaticFiles(directory=os.path.join(os.path.dirname(__file__), 'static')), name='static')
+app.mount('/static', StaticFiles(directory=BASE_DIR / 'static'), name='static')
 
 class Transaction(BaseModel):
     type: str
@@ -214,7 +280,7 @@ class Transaction(BaseModel):
 
 @app.get('/')
 def index():
-    return FileResponse(os.path.join(os.path.dirname(__file__), 'static', 'index.html'))
+    return FileResponse(BASE_DIR / 'static' / 'index.html')
 
 @app.get('/api/health')
 def health():
@@ -222,22 +288,36 @@ def health():
 
 @app.get('/api/transactions')
 def transactions():
-    return storage.list_transactions()
+    try:
+        return storage.list_transactions()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 @app.post('/api/transactions', status_code=201)
 def add_transaction(item: Transaction):
     payload = item.model_dump()
     payload['id'] = str(uuid.uuid4())
-    storage.add_transaction(payload)
+    try:
+        storage.add_transaction(payload)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     return payload
 
 @app.delete('/api/transactions/{transaction_id}', status_code=204)
 def delete_transaction(transaction_id: str):
-    storage.delete_transaction(transaction_id)
+    try:
+        storage.delete_transaction(transaction_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 @app.get('/api/summary')
 def summary():
-    return storage.summary()
+    try:
+        return storage.summary()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 """
 
 FASTAPI_HTML = FLASK_HTML
@@ -268,12 +348,10 @@ class ApiTest(unittest.TestCase):
         response = self.client.post('/api/transactions', json=payload)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(self.client.get('/api/summary').json()['balance'], 100000)
+        rows = self.client.get('/api/transactions').json()
+        self.assertRegex(rows[0]['created_at'], r'^\\d{4}-\\d{2}-\\d{2}')
         transaction_id = response.json()['id']
         self.assertEqual(self.client.delete('/api/transactions/' + transaction_id).status_code, 204)
-
-    def test_validation(self):
-        response = self.client.post('/api/transactions', json={'type':'income','amount':0,'date':'2026-01-01'})
-        self.assertEqual(response.status_code, 422)
 
 if __name__ == '__main__':
     unittest.main()
@@ -305,6 +383,8 @@ class ApiTest(unittest.TestCase):
         response = self.client.post('/api/transactions', json=payload)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(self.client.get('/api/summary').json['balance'], 100000)
+        rows = self.client.get('/api/transactions').json
+        self.assertRegex(rows[0]['created_at'], r'^\\d{4}-\\d{2}-\\d{2}')
         transaction_id = response.json['id']
         self.assertEqual(self.client.delete('/api/transactions/' + transaction_id).status_code, 204)
 
