@@ -5,8 +5,8 @@
    mengaktifkan prefers-reduced-motion. */
 .aogi-loader{display:flex;align-items:center;gap:6px;margin:6px 0 12px;font-family:"Plus Jakarta Sans",system-ui,sans-serif}
 .aogi-loader-media{flex:none;display:inline-block;line-height:0;mix-blend-mode:screen}
-.aogi-loader-video{display:block;height:48px;width:auto;border-radius:10px}
-.aogi-loader-still{display:none;height:44px;width:auto}
+.aogi-loader-video{display:block;height:42px;width:auto;border-radius:10px}
+.aogi-loader-still{display:none;height:38px;width:auto}
 /* Teks aktivitas (Thinking / Reading / Writing / Testing) dengan cahaya yang berjalan */
 .aogi-glow{font-weight:700;font-size:.98rem;letter-spacing:-.01em;color:transparent;
   background:linear-gradient(100deg,#6f6f7c 0%,#6f6f7c 38%,#ffffff 50%,#6f6f7c 62%,#6f6f7c 100%);
