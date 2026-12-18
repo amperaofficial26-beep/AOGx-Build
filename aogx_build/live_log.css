@@ -8,7 +8,7 @@
 .aogi-loader-video{display:block;height:78px;width:auto;border-radius:14px}
 .aogi-loader-still{display:none;height:72px;width:auto}
 /* Teks aktivitas (Thinking / Reading / Writing / Testing) dengan cahaya yang berjalan */
-.aogi-glow{font-weight:700;font-size:.98rem;letter-spacing:-.01em;color:transparent;
+.aogi-glow{font-weight:700;font-size:.98rem;letter-spacing:-.01em;color:transparent;margin-left:-10px;
   background:linear-gradient(100deg,#6f6f7c 0%,#6f6f7c 38%,#ffffff 50%,#6f6f7c 62%,#6f6f7c 100%);
   background-size:260% 100%;-webkit-background-clip:text;background-clip:text;
   animation:aogi-sweep 1.9s linear infinite;filter:drop-shadow(0 0 7px rgba(196,181,253,.6))}
