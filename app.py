@@ -1136,11 +1136,127 @@ def _render_task_controls(project: dict[str, Any]) -> None:
                     st.error(f"Aksi gagal: {exc}")
 
 
+def _task_dashboard_markup(
+    projects: list[dict[str, Any]],
+    project: dict[str, Any],
+    tasks: list[dict[str, Any]],
+    bugs: list[dict[str, Any]],
+    events: list[dict[str, Any]],
+) -> str:
+    """Kartu ringkasan hidup, dirender dari data proyek/task yang nyata."""
+    total_projects = len(projects)
+    active_projects = sum(item.get("status") in RUNNING_STATUSES for item in projects)
+    ready_projects = sum(item.get("status") == "ready_for_release" for item in projects)
+    open_bugs = [bug for bug in bugs if str(bug.get("status") or "open") == "open"]
+    counts = {name: sum(task.get("status") == name for task in tasks) for name in ("pending", "running", "succeeded", "failed", "skipped")}
+    done = counts["succeeded"]
+    total = len(tasks)
+    progress = max(0, min(100, int(project.get("progress") or 0)))
+    stage_map = {"succeeded": 7, "running": 12, "pending": 24, "failed": 28, "skipped": 30, "cancelled": 30}
+    if tasks:
+        points = []
+        for index, task in enumerate(tasks):
+            x = 5 + (90 * index / max(len(tasks) - 1, 1))
+            y = stage_map.get(str(task.get("status") or "pending"), 24)
+            points.append(f"{x:.1f},{y}")
+        polyline = " ".join(points)
+        fill_path = f"M 5,34 L {polyline.replace(' ', ' L ')} L 95,34 Z"
+        line_path = f"M {polyline.replace(' ', ' L ')}"
+    else:
+        fill_path = "M 5,34 L 5,29 L 95,29 L 95,34 Z"
+        line_path = "M 5,29 L 95,29"
+    recent = list(reversed(events[-4:])) if events else []
+    if not recent:
+        recent = [
+            {"type": task.get("name", "task"), "message": task.get("description", "Task dibuat"), "status": task.get("status"), "created_at": task.get("updated_at") or task.get("created_at", "")}
+            for task in reversed(tasks[-4:])
+        ]
+    activity_rows = []
+    for item in recent:
+        event_type = str(item.get("type") or item.get("name") or "activity").lower()
+        event_data = item.get("data") if isinstance(item.get("data"), dict) else {}
+        state = str(item.get("status") or event_data.get("status") or "").lower()
+        if not state:
+            state = "failed" if any(word in event_type for word in ("failed", "error", "cancel")) else "running" if any(word in event_type for word in ("started", "running")) else "succeeded" if any(word in event_type for word in ("completed", "succeeded", "finished")) else str(item.get("level") or "info").lower()
+        badge = "done" if state in {"succeeded", "completed", "ready_for_release", "resolved"} else "failed" if state in {"failed", "error", "needs_attention"} else "pending" if state in {"pending", "warning"} else ""
+        title = escape(event_type.replace("_", " ").title())
+        detail = escape(str(item.get("message") or "")[:95])
+        timestamp = escape(str(item.get("created_at") or "")[:16].replace("T", " "))
+        activity_rows.append(
+            f'<div class="aogi-task-activity-row"><span class="aogi-task-activity-icon">✦</span>'
+            f'<div><div class="aogi-task-activity-name">{title}</div><div class="aogi-task-activity-time">{timestamp or detail}</div></div>'
+            f'<span class="aogi-task-badge {badge}">{escape(status_label(state))}</span></div>'
+        )
+    if not activity_rows:
+        activity_rows.append('<div class="aogi-task-activity-row"><span class="aogi-task-activity-icon">✦</span><div><div class="aogi-task-activity-name">Belum ada aktivitas</div><div class="aogi-task-activity-time">Aktivitas proyek akan muncul di sini</div></div><span class="aogi-task-badge pending">Menunggu</span></div>')
+    agents: dict[str, list[dict[str, Any]]] = {}
+    for task in tasks:
+        agents.setdefault(str(task.get("agent") or "agent"), []).append(task)
+    agent_rows = []
+    for agent_name, agent_tasks in sorted(agents.items(), key=lambda pair: (-len(pair[1]), pair[0]))[:5]:
+        agent_done = sum(task.get("status") == "succeeded" for task in agent_tasks)
+        agent_running = sum(task.get("status") == "running" for task in agent_tasks)
+        agent_pct = round(100 * agent_done / len(agent_tasks)) if agent_tasks else 0
+        agent_rows.append(
+            f'<div class="aogi-task-agent-row"><div class="aogi-task-agent-top"><b>{escape(status_label(agent_name))}</b>'
+            f'<span>{agent_done}/{len(agent_tasks)} selesai{f" · {agent_running} aktif" if agent_running else ""}</span></div>'
+            f'<div class="aogi-task-agent-track"><i style="width:{agent_pct}%"></i></div></div>'
+        )
+    if not agent_rows:
+        agent_rows.append('<div class="aogi-task-empty">Agent akan tampil saat task dibuat.</div>')
+    issue_rows = []
+    for bug in open_bugs[:4]:
+        severity = str(bug.get("severity") or "medium").lower()
+        issue_rows.append(
+            f'<div class="aogi-task-issue-row"><span class="aogi-task-issue-dot {"critical" if severity in {"critical", "high"} else ""}"></span>'
+            f'<span>{escape(str(bug.get("title") or "Temuan terbuka")[:68])}</span><small>{escape(status_label(severity))}</small></div>'
+        )
+    if not issue_rows:
+        issue_rows.append('<div class="aogi-task-empty">Tidak ada temuan terbuka ✨</div>')
+    title = escape(str(project.get("name") or "Proyek tanpa nama"))
+    target = escape(TARGET_LABELS.get(str(project.get("target")), str(project.get("target") or "Proyek")))
+    status = escape(status_label(project.get("status")))
+    phase = escape(status_label(project.get("phase")))
+    return (
+        f'<div class="aogi-task-projectbar"><span class="aogi-task-kpi-icon">◈</span><span><b>{title}</b><br><small>{target} · {phase} · {status} · {progress}%</small></span></div>'
+        '<div class="aogi-task-kpis">'
+        f'<div class="aogi-task-kpi"><div class="aogi-task-kpi-top"><span class="aogi-task-kpi-icon">▦</span>Total proyek</div><div class="aogi-task-kpi-value">{total_projects:,}</div><div class="aogi-task-kpi-note">Proyek tersimpan</div></div>'
+        f'<div class="aogi-task-kpi"><div class="aogi-task-kpi-top"><span class="aogi-task-kpi-icon">◉</span>Sedang berjalan</div><div class="aogi-task-kpi-value">{active_projects:,}</div><div class="aogi-task-kpi-note">Proyek aktif sekarang</div></div>'
+        f'<div class="aogi-task-kpi"><div class="aogi-task-kpi-top"><span class="aogi-task-kpi-icon">✓</span>Task selesai</div><div class="aogi-task-kpi-value">{done:,}<small style="font-size:.8rem;color:#9992aa"> / {total:,}</small></div><div class="aogi-task-kpi-note">Di run terpilih</div></div>'
+        f'<div class="aogi-task-kpi"><div class="aogi-task-kpi-top"><span class="aogi-task-kpi-icon">⚑</span>Temuan terbuka</div><div class="aogi-task-kpi-value">{len(open_bugs):,}</div><div class="aogi-task-kpi-note">{ready_projects:,} proyek siap rilis</div></div>'
+        '</div>'
+        '<div class="aogi-task-panels">'
+        '<div class="aogi-task-panel"><div class="aogi-task-panel-head"><h2 class="aogi-task-panel-title">Run progress</h2>'
+        f'<span class="aogi-task-panel-meta">{escape(status_label(project.get("status")))} · {progress}%</span></div>'
+        f'<svg class="aogi-task-chart" viewBox="0 0 100 38" role="img" aria-label="Progress task graph"><defs><linearGradient id="taskChartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#bd75ff" stop-opacity=".68"/><stop offset="100%" stop-color="#6d35c8" stop-opacity=".04"/></linearGradient><linearGradient id="taskChartLine"><stop stop-color="#8b5cf6"/><stop offset="100%" stop-color="#e0a8ff"/></linearGradient></defs>'
+        '<path d="M5 7H95 M5 17H95 M5 27H95" stroke="rgba(218,198,255,.11)" stroke-width=".25" stroke-dasharray="1 1"/>'
+        f'<path d="{fill_path}" fill="url(#taskChartFill)"/><path d="{line_path}" fill="none" stroke="url(#taskChartLine)" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'</svg><div class="aogi-task-chart-labels"><span>Mulai</span><span>Task graph · {total} task</span><span>Rilis</span></div>'
+        f'<div class="aogi-task-legend"><span class="done"><i></i>Selesai {done}</span><span><i></i>Berjalan {counts["running"]}</span><span class="pending"><i></i>Menunggu {counts["pending"]}</span><span class="failed"><i></i>Gagal {counts["failed"]}</span></div></div>'
+        f'<div class="aogi-task-panel"><div class="aogi-task-panel-head"><h2 class="aogi-task-panel-title">Aktivitas terbaru</h2><span class="aogi-task-panel-meta">{len(events)} event</span></div>'
+        f'<div class="aogi-task-activity">{"".join(activity_rows)}</div></div></div>'
+        f'<div class="aogi-task-panels"><div class="aogi-task-panel"><div class="aogi-task-panel-head"><h2 class="aogi-task-panel-title">Agent workload</h2><span class="aogi-task-panel-meta">{len(agents)} agent</span></div><div class="aogi-task-agents">{"".join(agent_rows)}</div></div>'
+        f'<div class="aogi-task-panel"><div class="aogi-task-panel-head"><h2 class="aogi-task-panel-title">Temuan terbuka</h2><span class="aogi-task-panel-meta">{len(open_bugs)} issue</span></div><div class="aogi-task-issues">{"".join(issue_rows)}</div></div></div>'
+        '<div class="aogi-task-bottom"><div class="aogi-task-panel"><div class="aogi-task-panel-head"><h2 class="aogi-task-panel-title">Status sistem</h2><span class="aogi-task-panel-meta">Run terpilih</span></div>'
+        f'<div class="aogi-task-system"><i class="aogi-task-system-dot"></i><span><b>{status}</b><br><small style="color:#8d879e">{phase} · {progress}% progres</small></span></div></div>'
+        '<div class="aogi-task-panel"><div class="aogi-task-panel-head"><h2 class="aogi-task-panel-title">Akses cepat</h2><span class="aogi-task-panel-meta">Workspace</span></div>'
+        '<div class="aogi-task-quick"><div class="aogi-task-quick-item"><span class="aogi-task-quick-icon">◉</span>Task graph</div><div class="aogi-task-quick-item"><span class="aogi-task-quick-icon">◷</span>Timeline</div><div class="aogi-task-quick-item"><span class="aogi-task-quick-icon">⚑</span>Temuan</div><div class="aogi-task-quick-item"><span class="aogi-task-quick-icon">▤</span>File & laporan</div></div></div></div>'
+    )
+
+
 @st.fragment(run_every="5s")
 def render_task_page() -> None:
+    """Render halaman task dalam panel bertema dashboard."""
+    css = (ROOT / "aogx_build" / "task_page.css").read_text(encoding="utf-8")
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    with st.container(key="aogi_task_workspace"):
+        _render_task_page_content()
+
+
+def _render_task_page_content() -> None:
     """Halaman operasi proyek: task, timeline, findings, dan artefak build."""
-    st.title("Task")
-    st.caption("Pantau proses build, kelola run, dan periksa hasil kerja agent. Data diperbarui otomatis tiap 5 detik.")
+    st.markdown('<div class="aogi-task-heading"><div><div class="aogi-task-eyebrow">AOGI.Build · Workspace</div><h1 class="aogi-task-title">Task command center</h1><p class="aogi-task-subtitle">Pantau agent, progres build, temuan, dan file proyek dalam satu tempat.</p></div><div class="aogi-live-pill"><i class="aogi-live-dot"></i> Sinkron otomatis · 5 detik</div></div>', unsafe_allow_html=True)
+
     try:
         projects = list_projects()
     except Exception as exc:  # noqa: BLE001 - backend bisa belum siap
@@ -1157,11 +1273,11 @@ def render_task_page() -> None:
         selected = active_id if active_id in known_ids else str(projects[0]["id"])
         st.session_state["aogi_task_project"] = selected
     chosen_id = st.selectbox(
-        "Pilih proyek",
+        "Cari atau pilih proyek",
         options=[str(project["id"]) for project in projects],
         format_func=lambda project_id: _task_project_label(next((item for item in projects if str(item["id"]) == project_id), {})),
         key="aogi_task_project",
-        label_visibility="collapsed",
+        label_visibility="visible",
     )
     try:
         project = get_project(chosen_id)
@@ -1169,24 +1285,35 @@ def render_task_page() -> None:
         st.error(f"Tidak dapat memuat detail proyek: {exc}")
         return
 
-    st.subheader(str(project.get("name") or "Proyek tanpa nama"))
+    try:
+        tasks = project_tasks(chosen_id)
+        tasks_error = None
+    except Exception as exc:  # noqa: BLE001
+        tasks = []
+        tasks_error = str(exc)
+    try:
+        bugs = project_bugs(chosen_id)
+        bugs_error = None
+    except Exception as exc:  # noqa: BLE001
+        bugs = []
+        bugs_error = str(exc)
+    try:
+        events_response = project_events(chosen_id, limit=200)
+        events = events_response.get("events", []) if isinstance(events_response, dict) else []
+        events_error = None
+    except Exception as exc:  # noqa: BLE001
+        events = []
+        events_error = str(exc)
+
+    st.markdown(_task_dashboard_markup(projects, project, tasks, bugs, events), unsafe_allow_html=True)
     status = status_label(project.get("status"))
     progress = max(0, min(100, int(project.get("progress") or 0)))
     st.progress(progress, text=f"{status} · {progress}% · Tahap: {status_label(project.get('phase'))}")
-    metrics = st.columns(4)
-    metrics[0].metric("Target", TARGET_LABELS.get(str(project.get("target")), str(project.get("target") or "—")))
-    metrics[1].metric("Run", str(project.get("run_id") or 0))
-    metrics[2].metric("Iterasi", f"{project.get('iteration', 0)} / {project.get('max_iterations', 0)}")
-    metrics[3].metric("Biaya", f"${float(project.get('cost_used') or 0):.3f}")
     if project.get("error"):
         st.error(str(project["error"]))
     _render_task_controls(project)
-
-    try:
-        tasks = project_tasks(chosen_id)
-    except Exception as exc:  # noqa: BLE001
-        tasks = []
-        st.warning(f"Task belum dapat dimuat: {exc}")
+    if tasks_error:
+        st.warning(f"Task belum dapat dimuat: {tasks_error}")
     tabs = st.tabs(["Task graph", "Timeline", "Temuan", "File & laporan"])
 
     with tabs[0]:
@@ -1224,12 +1351,8 @@ def render_task_page() -> None:
                             st.json(output)
 
     with tabs[1]:
-        try:
-            events_response = project_events(chosen_id, limit=200)
-            events = events_response.get("events", []) if isinstance(events_response, dict) else []
-        except Exception as exc:  # noqa: BLE001
-            events = []
-            st.warning(f"Timeline belum dapat dimuat: {exc}")
+        if events_error:
+            st.warning(f"Timeline belum dapat dimuat: {events_error}")
         if not events:
             st.info("Belum ada aktivitas untuk proyek ini.")
         else:
@@ -1247,11 +1370,8 @@ def render_task_page() -> None:
                         st.json(event["data"])
 
     with tabs[2]:
-        try:
-            bugs = project_bugs(chosen_id)
-        except Exception as exc:  # noqa: BLE001
-            bugs = []
-            st.warning(f"Temuan belum dapat dimuat: {exc}")
+        if bugs_error:
+            st.warning(f"Temuan belum dapat dimuat: {bugs_error}")
         if bugs:
             open_bugs = [bug for bug in bugs if str(bug.get("status") or "open") == "open"]
             st.markdown(findings_html(open_bugs), unsafe_allow_html=True)
