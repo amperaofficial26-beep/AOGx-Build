@@ -122,7 +122,8 @@ ROOT = Path(__file__).resolve().parent
 composer = components.declare_component("aogx_composer", path=str(ROOT / "aogx_build" / "composer"))
 st.markdown(
     f"<style>{(ROOT / 'aogx_build' / 'composer' / 'style.css').read_text()}"
-    f"{(ROOT / 'aogx_build' / 'chat_ui.css').read_text()}{load_live_log_css()}</style>",
+    f"{(ROOT / 'aogx_build' / 'chat_ui.css').read_text()}"
+    f"{(ROOT / 'aogx_build' / 'button_hover.css').read_text()}{load_live_log_css()}</style>",
     unsafe_allow_html=True,
 )
 

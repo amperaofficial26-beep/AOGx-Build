@@ -53,6 +53,11 @@ input[type=file]{display:none}
 #link.active{color:#d2b5ff;background:#342a43}
 @media(max-width:460px){.box{padding-left:9px;padding-right:9px}.bar{gap:3px}.bar>button{width:30px;height:34px}.conn{min-width:66px;padding:0 6px;gap:6px}.connection-tray{gap:4px}.bar.connections-open #mic{display:none}.bar.connections-open .spacer{min-width:0}}
 @media(max-width:360px){.bar>button{width:28px}.conn{min-width:60px;padding:0 5px;gap:5px}.conn-label svg{width:16px;height:16px}.switch{width:26px;min-width:26px}.switch.on i{transform:translateX(10px)}}
+button:not(:disabled){transition:transform .16s cubic-bezier(.2,.75,.25,1),box-shadow .16s ease,filter .16s ease,border-color .16s ease}
+button:not(:disabled):hover{transform:translateY(-2px) scale(1.015);filter:brightness(1.08);box-shadow:0 7px 16px rgba(0,0,0,.35)}
+button:not(:disabled):active{transform:translateY(0) scale(.985);filter:brightness(.98);box-shadow:0 2px 6px rgba(0,0,0,.24)}
+@media(prefers-reduced-motion:reduce){button:not(:disabled){transition:none}button:not(:disabled):hover{transform:none}}
+
 /* Always-visible recovery when a browser refuses automatic popup navigation. */
 .oauth-notice{margin:10px 2px 0;padding:10px 12px;border:1px solid #50425f;border-radius:12px;background:#24202c;pointer-events:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#ded3eb}
 .oauth-notice p{margin:0;flex:1 1 180px;line-height:1.5}

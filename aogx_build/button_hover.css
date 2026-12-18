@@ -1,0 +1,31 @@
+/* Shared hover feedback for native Streamlit and in-app HTML controls. */
+.stApp button:not(:disabled),
+.stApp [role="button"]:not([aria-disabled="true"]),
+.stApp [role="tab"]:not([aria-disabled="true"]) {
+  transition:transform .16s cubic-bezier(.2,.75,.25,1),box-shadow .16s ease,filter .16s ease,border-color .16s ease!important;
+  transform-origin:center;
+}
+.stApp button:not(:disabled):hover,
+.stApp [role="button"]:not([aria-disabled="true"]):hover,
+.stApp [role="tab"]:not([aria-disabled="true"]):hover {
+  transform:translateY(-2px) scale(1.015);
+  filter:brightness(1.07);
+  box-shadow:0 8px 18px rgba(7,5,14,.27),0 0 0 1px rgba(192,156,255,.10);
+}
+.stApp button:not(:disabled):active,
+.stApp [role="button"]:not([aria-disabled="true"]):active,
+.stApp [role="tab"]:not([aria-disabled="true"]):active {
+  transform:translateY(0) scale(.985);
+  filter:brightness(.98);
+  box-shadow:0 2px 7px rgba(7,5,14,.2);
+}
+.stApp button:disabled,
+.stApp [role="button"][aria-disabled="true"] {
+  transform:none!important;
+  filter:none!important;
+  cursor:not-allowed;
+}
+@media(prefers-reduced-motion:reduce) {
+  .stApp button,.stApp [role="button"],.stApp [role="tab"] { transition:none!important; }
+  .stApp button:not(:disabled):hover,.stApp [role="button"]:not([aria-disabled="true"]):hover,.stApp [role="tab"]:not([aria-disabled="true"]):hover { transform:none; }
+}
