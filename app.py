@@ -20,9 +20,20 @@ from aogx_build.api.routes import (
     health,
     list_projects,
     project_bugs,
+    project_events,
     project_file_content,
+    project_file_history,
     project_files,
+    project_release,
+    project_research,
     project_tasks,
+    project_tests,
+    start_project,
+    pause_project,
+    resume_project,
+    cancel_project,
+    stop_project,
+    retry_project,
 )
 from aogx_build.chat import generate_chat_reply, is_build_request
 from aogx_build.chat_ui import (
@@ -1093,6 +1104,262 @@ def pending_submission() -> dict[str, Any] | None:
     return None
 
 
+def _task_project_label(project: dict[str, Any]) -> str:
+    return f"{project.get('name') or 'Proyek'} · {status_label(project.get('status'))} · {str(project.get('id', ''))[:8]}"
+
+
+def _render_task_controls(project: dict[str, Any]) -> None:
+    """Tampilkan kontrol yang sesuai status dan jalankan aksi backend."""
+    status = str(project.get("status") or "draft")
+    actions: list[tuple[str, Any]] = []
+    if status in {"draft", "queued"}:
+        actions.append(("▶ Mulai", start_project))
+    if status == "running":
+        actions.extend([("⏸ Jeda", pause_project), ("■ Hentikan", stop_project), ("✕ Batalkan", cancel_project)])
+    elif status == "paused":
+        actions.extend([("▶ Lanjutkan", resume_project), ("■ Hentikan", stop_project), ("✕ Batalkan", cancel_project)])
+    elif status in {"cancelling", "stopping"}:
+        st.caption("Permintaan penghentian sedang diproses di checkpoint aman berikutnya.")
+    elif status in {"failed", "interrupted", "cancelled", "stopped", "needs_attention", "budget_exceeded", "ready_for_release", "completed"}:
+        actions.append(("↻ Coba lagi", retry_project))
+    if not actions:
+        return
+    controls = st.columns(len(actions))
+    for column, (label, action) in zip(controls, actions):
+        with column:
+            if st.button(label, key=f"task_action_{project['id']}_{label}", use_container_width=True):
+                try:
+                    action(project["id"])
+                    st.toast(f"Aksi '{label}' dikirim.")
+                    st.rerun()
+                except Exception as exc:  # noqa: BLE001 - tampilkan error API pada UI
+                    st.error(f"Aksi gagal: {exc}")
+
+
+@st.fragment(run_every="5s")
+def render_task_page() -> None:
+    """Halaman operasi proyek: task, timeline, findings, dan artefak build."""
+    st.title("Task")
+    st.caption("Pantau proses build, kelola run, dan periksa hasil kerja agent. Data diperbarui otomatis tiap 5 detik.")
+    try:
+        projects = list_projects()
+    except Exception as exc:  # noqa: BLE001 - backend bisa belum siap
+        st.error(f"Tidak dapat memuat proyek: {exc}")
+        return
+    if not projects:
+        st.info("Belum ada proyek. Mulai build dari halaman Agent; proyek baru akan muncul di sini.")
+        return
+
+    known_ids = {str(project.get("id")) for project in projects}
+    selected = st.session_state.get("aogi_task_project")
+    if selected not in known_ids:
+        active_id = st.session_state.get("aogi_active_project_id")
+        selected = active_id if active_id in known_ids else str(projects[0]["id"])
+        st.session_state["aogi_task_project"] = selected
+    chosen_id = st.selectbox(
+        "Pilih proyek",
+        options=[str(project["id"]) for project in projects],
+        format_func=lambda project_id: _task_project_label(next((item for item in projects if str(item["id"]) == project_id), {})),
+        key="aogi_task_project",
+        label_visibility="collapsed",
+    )
+    try:
+        project = get_project(chosen_id)
+    except Exception as exc:  # noqa: BLE001
+        st.error(f"Tidak dapat memuat detail proyek: {exc}")
+        return
+
+    st.subheader(str(project.get("name") or "Proyek tanpa nama"))
+    status = status_label(project.get("status"))
+    progress = max(0, min(100, int(project.get("progress") or 0)))
+    st.progress(progress, text=f"{status} · {progress}% · Tahap: {status_label(project.get('phase'))}")
+    metrics = st.columns(4)
+    metrics[0].metric("Target", TARGET_LABELS.get(str(project.get("target")), str(project.get("target") or "—")))
+    metrics[1].metric("Run", str(project.get("run_id") or 0))
+    metrics[2].metric("Iterasi", f"{project.get('iteration', 0)} / {project.get('max_iterations', 0)}")
+    metrics[3].metric("Biaya", f"${float(project.get('cost_used') or 0):.3f}")
+    if project.get("error"):
+        st.error(str(project["error"]))
+    _render_task_controls(project)
+
+    try:
+        tasks = project_tasks(chosen_id)
+    except Exception as exc:  # noqa: BLE001
+        tasks = []
+        st.warning(f"Task belum dapat dimuat: {exc}")
+    tabs = st.tabs(["Task graph", "Timeline", "Temuan", "File & laporan"])
+
+    with tabs[0]:
+        if not tasks:
+            st.info("Belum ada task pada run ini. Mulai atau coba lagi proyek untuk membuat task graph.")
+        else:
+            counts: dict[str, int] = {}
+            for task in tasks:
+                key = str(task.get("status") or "unknown")
+                counts[key] = counts.get(key, 0) + 1
+            summary = st.columns(4)
+            for column, label, state in zip(summary, ("Berjalan", "Menunggu", "Selesai", "Gagal"), ("running", "pending", "succeeded", "failed")):
+                column.metric(label, counts.get(state, 0))
+            for task in tasks:
+                task_name = status_label(task.get("name"))
+                task_status = status_label(task.get("status"))
+                agent = status_label(task.get("agent"))
+                attempts = f"{task.get('attempts', 0)} / {task.get('max_attempts', 0)}"
+                with st.expander(f"{task_status} · {task_name} — {agent}", expanded=task.get("status") in {"running", "failed"}):
+                    st.write(task.get("description") or "")
+                    details = st.columns(3)
+                    details[0].caption(f"Capability: {task.get('capability') or '—'}")
+                    details[1].caption(f"Percobaan: {attempts}")
+                    details[2].caption(f"Durasi: {int(task.get('duration_ms') or 0) / 1000:.1f} dtk")
+                    dependencies = task.get("dependencies") or []
+                    st.caption("Dependensi: " + (", ".join(map(str, dependencies)) if dependencies else "Tidak ada"))
+                    owned_paths = task.get("owned_paths") or []
+                    if owned_paths:
+                        st.caption("Area file: " + ", ".join(map(str, owned_paths[:8])))
+                    if task.get("error"):
+                        st.error(str(task["error"]))
+                    output = task.get("output") or {}
+                    if output:
+                        with st.expander("Detail output"):
+                            st.json(output)
+
+    with tabs[1]:
+        try:
+            events_response = project_events(chosen_id, limit=200)
+            events = events_response.get("events", []) if isinstance(events_response, dict) else []
+        except Exception as exc:  # noqa: BLE001
+            events = []
+            st.warning(f"Timeline belum dapat dimuat: {exc}")
+        if not events:
+            st.info("Belum ada aktivitas untuk proyek ini.")
+        else:
+            for event in reversed(events):
+                level = str(event.get("level") or "info").lower()
+                icon = "🔴" if level == "error" else "🟠" if level == "warning" else "•"
+                timestamp = str(event.get("created_at") or "")
+                event_title = f"{icon} {timestamp} · {status_label(event.get('type'))}"
+                with st.expander(event_title, expanded=level == "error"):
+                    st.write(str(event.get("message") or ""))
+                    meta = [str(value) for value in (event.get("agent"), event.get("task_id"), event.get("run_id")) if value]
+                    if meta:
+                        st.caption(" · ".join(meta))
+                    if event.get("data"):
+                        st.json(event["data"])
+
+    with tabs[2]:
+        try:
+            bugs = project_bugs(chosen_id)
+        except Exception as exc:  # noqa: BLE001
+            bugs = []
+            st.warning(f"Temuan belum dapat dimuat: {exc}")
+        if bugs:
+            open_bugs = [bug for bug in bugs if str(bug.get("status") or "open") == "open"]
+            st.markdown(findings_html(open_bugs), unsafe_allow_html=True)
+            for bug in bugs:
+                severity = status_label(bug.get("severity") or "medium")
+                with st.expander(f"{severity} · {bug.get('title') or bug.get('summary') or 'Temuan'} · {status_label(bug.get('status'))}"):
+                    st.write(str(bug.get("description") or bug.get("message") or bug.get("summary") or ""))
+                    if bug.get("file_path"):
+                        location = f"{bug['file_path']}:{bug['line_number']}" if bug.get("line_number") else str(bug["file_path"])
+                        st.caption(f"File: {location}")
+                    if bug.get("solution"):
+                        st.caption(f"Solusi tercatat: {bug['solution']}")
+            report = bugs_markdown(str(project.get("name") or "Proyek"), open_bugs).encode("utf-8")
+            st.download_button("⬇ Unduh BUG_REPORT.md", report, file_name="BUG_REPORT.md", mime="text/markdown", key=f"task_bug_report_{chosen_id}")
+        else:
+            st.success("Belum ada temuan yang tercatat.")
+
+    with tabs[3]:
+        try:
+            files = project_files(chosen_id)
+        except Exception as exc:  # noqa: BLE001
+            files = []
+            st.warning(f"Daftar file belum dapat dimuat: {exc}")
+        if files:
+            st.caption(f"{len(files)} file · ZIP mencakup seluruh file workspace yang tersedia.")
+            file_options = [str(item.get("path") or "") for item in files]
+            selected_file = st.selectbox("Pilih file untuk preview", file_options, key=f"task_file_{chosen_id}")
+            file_item = next((item for item in files if item.get("path") == selected_file), {})
+            file_data = _file_download_bytes(chosen_id, selected_file, int(file_item.get("size") or 0))
+            if file_data is not None:
+                st.download_button("⬇ Unduh file", file_data, file_name=Path(selected_file).name, key=f"task_file_download_{chosen_id}_{selected_file}")
+            ext = Path(selected_file).suffix.lower().lstrip(".")
+            if ext in IMAGE_EXTS:
+                st.info("Preview gambar belum tersedia; file dapat diunduh.")
+            elif ext in CODE_EXTS | TEXT_EXTS:
+                try:
+                    content = project_file_content(chosen_id, path=selected_file).get("content", "")
+                    st.code(str(content)[:100_000], language=ext if ext in {"python", "javascript", "typescript", "json", "html", "css", "sql", "bash", "yaml", "toml"} else None)
+                    if len(str(content)) > 100_000:
+                        st.caption("Preview dipotong pada 100 KB; unduh file untuk isi lengkap.")
+                except Exception as exc:  # noqa: BLE001 - file mungkin biner atau dibatasi
+                    st.info(f"Preview tidak tersedia: {exc}")
+            else:
+                st.caption(f"{_FILE_KIND_LABELS[_file_kind(ext)]} · {_human_size(int(file_item.get('size') or 0))}")
+            try:
+                history = project_file_history(chosen_id, path=selected_file)
+            except Exception:
+                history = []
+            if history:
+                with st.expander("Riwayat perubahan file"):
+                    for version in history[:20]:
+                        st.caption(f"{version.get('created_at', '')} · {status_label(version.get('change_type'))} · {version.get('size', 0)} B · task {version.get('task_id') or '—'}")
+            try:
+                zip_data = _project_zip_bytes(chosen_id, files)
+            except Exception:
+                zip_data = None
+            if zip_data is not None:
+                st.download_button("⬇ Unduh seluruh workspace (ZIP)", zip_data, file_name=f"{slugify(str(project.get('name') or 'project'))}-source.zip", mime="application/zip", key=f"task_workspace_zip_{chosen_id}")
+        else:
+            st.info("Workspace belum memiliki file.")
+
+        report_columns = st.columns(3)
+        with report_columns[0]:
+            with st.expander("Riset"):
+                try:
+                    research = project_research(chosen_id)
+                except Exception as exc:  # noqa: BLE001
+                    research = []
+                    st.caption(f"Riset belum tersedia: {exc}")
+                if research:
+                    for item in research[:30]:
+                        st.markdown(f"**{item.get('title') or item.get('query') or 'Sumber'}**")
+                        if item.get("url"):
+                            st.markdown(f"[{item['url']}]({item['url']})")
+                        if item.get("content"):
+                            st.caption(str(item["content"])[:500])
+                else:
+                    st.caption("Belum ada sumber riset.")
+        with report_columns[1]:
+            with st.expander("Hasil pengujian"):
+                try:
+                    test_runs = project_tests(chosen_id)
+                except Exception as exc:  # noqa: BLE001
+                    test_runs = []
+                    st.caption(f"Hasil pengujian belum tersedia: {exc}")
+                if test_runs:
+                    for test in test_runs[:20]:
+                        st.markdown(f"**{status_label(test.get('status'))}** · {test.get('created_at', '')}")
+                        if test.get("output"):
+                            st.code(str(test["output"])[:4000])
+                else:
+                    st.caption("Belum ada hasil pengujian.")
+        with report_columns[2]:
+            with st.expander("Rilis & quality gate"):
+                try:
+                    release = project_release(chosen_id)
+                    st.json({"status": release.get("status"), "quality_gate": release.get("quality_gate"), "acceptance_criteria": release.get("acceptance_criteria"), "artifacts": release.get("artifacts"), "external_actions": release.get("external_actions")})
+                except Exception as exc:  # noqa: BLE001
+                    st.caption(f"Laporan rilis belum tersedia: {exc}")
+
+    footer_left, footer_right = st.columns([1, 5])
+    with footer_left:
+        if st.button("↻ Refresh", key=f"task_refresh_{chosen_id}"):
+            st.rerun()
+    with footer_right:
+        st.caption(f"Dibuat {project.get('created_at') or '—'} · Diperbarui {project.get('updated_at') or '—'}")
+
+
 def main() -> None:
     load_streamlit_secrets()
     ensure_session()
@@ -1103,8 +1370,11 @@ def main() -> None:
     # Keluar dari dashboard: penanda dilepas agar saat kembali, halaman
     # dimulai lagi dari atas (bukan dari posisi scroll terakhir).
     st.session_state.pop("aogi_dashboard_seen", None)
+    if page == "task":
+        render_task_page()
+        return
     if page != "agent":
-        return  # Task, Support, dan Settings sengaja dikosongkan dulu
+        return  # Support dan Settings menyusul
     # A new OAuth tab has a different Streamlit session. Relay its callback to
     # the opener composer, which still owns state/PKCE. Never exchange a code
     # in a fresh unbound session or insert a zero-height redirect iframe here.
