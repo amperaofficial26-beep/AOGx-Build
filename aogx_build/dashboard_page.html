@@ -73,17 +73,19 @@
   @keyframes auroraC{0%,100%{transform:translate(0,0) scale(.95)}40%{transform:translate(12vw,8vh) scale(1.15)}80%{transform:translate(-9vw,-6vh) scale(1)}}
 
   /* ===== Pengumuman: masih dalam pengembangan ===== */
-  .aogi-devnote{position:relative;z-index:2;display:flex;align-items:center;gap:13px;
+  .aogi-devnote{position:relative;z-index:2;display:flex;align-items:center;gap:13px;overflow:hidden;
     width:min(1180px,calc(100% - clamp(32px,7vw,110px)));margin:18px auto 0;padding:13px 16px;border-radius:16px;
     border:1px solid rgba(251,191,36,.32);background:linear-gradient(120deg,rgba(251,191,36,.12),rgba(139,92,246,.1));
-    box-shadow:0 14px 40px rgba(0,0,0,.28)}
+    box-shadow:0 14px 40px rgba(0,0,0,.28);max-height:220px;
+    transition:opacity .35s ease,transform .35s ease,max-height .35s ease,margin .35s ease,padding .35s ease,border-width .35s ease}
   .aogi-devnote-ico{font-size:1.15rem;line-height:1}
   .aogi-devnote p{margin:0;color:#c9d2e8;font-size:.78rem;line-height:1.65}
   .aogi-devnote b{color:#fde68a}
   .aogi-devnote-close{margin-left:auto;flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.12);
     background:rgba(255,255,255,.05);color:#b7bfd6;font-size:1.05rem;line-height:1;transition:.25s ease}
   .aogi-devnote-close:hover{color:#fff;border-color:rgba(255,255,255,.28)}
-  .aogi-devnote.hide{opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .35s ease,transform .35s ease}
+  .aogi-devnote.hide{opacity:0;transform:translateY(-8px);pointer-events:none;max-height:0;margin-top:0;
+    padding-top:0;padding-bottom:0;border-width:0}
   .aogi-chip-dev{border-color:rgba(251,191,36,.35);color:#fde68a}
   .aogi-chip-dev i{background:#fbbf24;box-shadow:0 0 10px rgba(251,191,36,.8)}
 
@@ -118,11 +120,13 @@
   .aogi-logo-plate{position:absolute;inset:0;border-radius:28px;z-index:1;
     background:linear-gradient(150deg,rgba(124,58,237,.34),rgba(14,165,233,.16) 60%,rgba(255,255,255,.05));
     border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
-  .aogi-logo-ring{position:absolute;inset:-8px;border-radius:50%;z-index:0;pointer-events:none;
+  /* Cincin mengikuti bentuk plate persegi (bukan lingkaran): lingkaran di
+     sekitar plate persegi membuat sudut plate menonjol keluar cincin. */
+  .aogi-logo-ring{position:absolute;inset:-8px;border-radius:34px;z-index:0;pointer-events:none;
     border:3px solid transparent;border-top-color:#67e8f9;border-right-color:#c4b5fd;
     box-shadow:0 0 22px rgba(139,92,246,.55),inset 0 0 12px rgba(103,232,249,.28);
     animation:ringSpin 4.2s linear infinite}
-  .aogi-logo-ring.r2{inset:-15px;border-top-color:transparent;border-right-color:rgba(139,92,246,.5);
+  .aogi-logo-ring.r2{inset:-15px;border-radius:40px;border-top-color:transparent;border-right-color:rgba(139,92,246,.5);
     border-bottom-color:rgba(103,232,249,.42);animation-duration:7s;animation-direction:reverse}
   @keyframes ringSpin{to{transform:rotate(360deg)}}
   .aogi-logo-halo{position:absolute;inset:-26px;border-radius:44px;pointer-events:none;
@@ -135,9 +139,11 @@
   .aogi-hero-art img{width:100%;display:block;aspect-ratio:16/10.4;object-fit:cover}
   .aogi-hero-art .aogi-art-frame::after{content:"";position:absolute;inset:0;background:linear-gradient(215deg,rgba(139,92,246,.18),transparent 45%)}
   .aogi-art-ring{position:absolute;inset:-1px;border-radius:26px;pointer-events:none;
-    background:linear-gradient(120deg,transparent 30%,rgba(103,232,249,.5),transparent 70%);opacity:.35;
-    mix-blend-mode:screen;animation:ringShift 7s linear infinite}
-  @keyframes ringShift{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+    background:linear-gradient(115deg,transparent 35%,rgba(103,232,249,.45) 50%,transparent 65%);
+    background-size:250% 100%;opacity:.35;mix-blend-mode:screen;animation:ringShift 6s linear infinite}
+  /* Sheen menyapu melintasi bingkai lewat background-position — BUKAN rotate
+     pada kotak (memutar kotak persegi membuat sudutnya keluar dari bingkai). */
+  @keyframes ringShift{0%{background-position:120% 0}100%{background-position:-120% 0}}
   .aogi-hero-fade{position:absolute;left:0;right:0;bottom:0;height:120px;z-index:3;background:linear-gradient(180deg,transparent,#080c17)}
 
   /* ===== Marquee ===== */
@@ -183,7 +189,7 @@
 
   /* ===== Alur Kerja: pinned horizontal scroll ===== */
   .aogi-hpin{position:relative}
-  .aogi-hpin-stage{position:sticky;top:0;height:100vh;display:grid;grid-template-rows:auto 1fr auto;gap:clamp(18px,3.4vh,34px);
+  .aogi-hpin-stage{position:sticky;top:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;gap:clamp(18px,3.4vh,34px);
     padding:clamp(58px,9vh,96px) 0 clamp(26px,4.6vh,48px);overflow:hidden}
   .aogi-hpin-head .aogi-h2{margin-bottom:10px}
   .aogi-hpin-track{display:flex;gap:clamp(18px,2.4vw,30px);align-items:stretch;width:max-content;padding:0 max(calc((100vw - min(1180px,100%))/2),24px);
@@ -263,9 +269,13 @@
     .aogi-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
     .aogi-feat-grid{grid-template-columns:1fr}
     .aogi-creator{grid-template-columns:1fr}
-    .aogi-hpanel{width:86vw}
+    .aogi-hpanel{width:86vw;padding:20px;gap:12px}
+    .aogi-hpanel p{font-size:.8rem;line-height:1.6}
+    .aogi-hpanel-ico{width:46px;height:46px;font-size:1.25rem}
+    .aogi-hpanel-num b{font-size:1.8rem}
+    .aogi-hpin-stage{padding-top:64px}
     .aogi-hpin-hint{display:none}
-    .aogi-logo-wrap,.aogi-logo{width:88px;height:88px}
+    .aogi-logo-wrap{width:88px;height:88px}
   }
   @media(prefers-reduced-motion:reduce){
     .aogi-marquee-track,.aogi-orb,.aogi-logo-halo,.aogi-art-ring,.aogi-aurora-blob i,.aogi-logo-ring{animation:none!important}
@@ -334,7 +344,7 @@
       </div>
       <div class="aogi-hero-art">
         <div class="aogi-art-frame aogi-skew">
-          <img data-para="-0.05" src="%%HERO%%" alt="Visualisasi AI engineering platform">
+          <img src="%%HERO%%" alt="Visualisasi AI engineering platform">
           <div class="aogi-art-ring" aria-hidden="true"></div>
         </div>
       </div>
@@ -383,7 +393,7 @@
       </div>
       <div class="aogi-media aogi-reveal">
         <div class="aogi-media-frame">
-          <img data-para="0.07" src="%%AGENTS%%" alt="Tim agent AI berkolaborasi membangun aplikasi">
+          <img src="%%AGENTS%%" alt="Tim agent AI berkolaborasi membangun aplikasi">
         </div>
         <div class="aogi-media-badge">
           <div><b>9 Agent AI Spesialis</b><small>PM &middot; Researcher &middot; Architect &middot; 2 Developer &middot; Integration &middot; Reviewer &middot; Testing &middot; Debugging &middot; Release</small></div>
@@ -622,6 +632,35 @@
   if (!root) return;
   root.classList.add('js');
 
+  /* Utilitas harus didefinisikan SEBELUM blok FRESH_ENTRY di bawah:
+     blok itu sudah memanggil listen() untuk mendeteksi scroll pengguna.
+     Dulu removals/listen didefinisikan setelah blok tersebut sehingga
+     listen() melempar TypeError (removals masih undefined) dan seluruh
+     skrip berhenti — semua animasi, reveal, dan tombol Get Started mati,
+     dan elemen .aogi-reveal tetap opacity:0 (halaman tampak kosong). */
+  var removals = [];
+  function listen(target, ev, fn, opts) {
+    target.addEventListener(ev, fn, opts || false);
+    removals.push([target, ev, fn, opts || false]);
+  }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Pada Streamlit, yang menggulir bukan window melainkan kontainer
+     internal [data-testid="stAppViewContainer"]. Progress bar dan velocity
+     skew yang membaca window.scrollY akan selalu 0 — jadi baca dari
+     kontainer gulir yang sebenarnya, dengan fallback ke window. */
+  function getScroller() {
+    var appView = document.querySelector('[data-testid="stAppViewContainer"]');
+    if (appView && appView.scrollHeight > appView.clientHeight + 8) return appView;
+    return document.scrollingElement || document.documentElement;
+  }
+  function scrollTopOf(el) {
+    if (!el) return 0;
+    if (el === window) return window.scrollY || 0;
+    return el.scrollTop || 0;
+  }
+
   /* Saat pertama kali memasuki halaman dashboard, mulai dari atas halaman —
      bukan dari posisi scroll terakhir (mis. bagian bawah halaman chat).
      Catatan: pada Streamlit, elemen yang menggulir bukan window, melainkan
@@ -657,13 +696,6 @@
     }
   }
 
-  var removals = [];
-  function listen(target, ev, fn, opts) {
-    target.addEventListener(ev, fn, opts || false);
-    removals.push([target, ev, fn, opts || false]);
-  }
-  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-
   var progress = root.querySelector('.aogi-sprogress i');
   var paraEls = [].slice.call(root.querySelectorAll('[data-para]'));
   var skewEls = [].slice.call(root.querySelectorAll('.aogi-skew'));
@@ -676,43 +708,53 @@
   var stepsFill = root.querySelector('.aogi-steps-fill');
   var stepEls = [].slice.call(root.querySelectorAll('.aogi-step'));
 
-  var ticking = false, lastY = window.scrollY, skew = 0, rafId = 0;
+  var ticking = false, lastY = 0, skew = 0, rafId = 0;
 
   function sizePin() {
     if (!hpin || !track || !stage) return;
     var travel = Math.max(0, track.scrollWidth - stage.clientWidth);
-    hpin.style.height = (window.innerHeight + travel) + 'px';
+    /* Tinggi pin = tinggi stage (100vh/100dvh dari CSS) + jarak geser.
+       Memakai stage.clientHeight lebih akurat daripada window.innerHeight
+       pada mobile (toolbar browser) dan di dalam kontainer Streamlit. */
+    hpin.style.height = (stage.clientHeight + travel) + 'px';
     hpin.__aogiTravel = travel;
   }
 
   function update() {
     rafId = 0; ticking = false;
     if (!root.isConnected) { destroy(); return; }
-    var y = window.scrollY, vh = window.innerHeight;
+    var scroller = getScroller();
+    var y = scrollTopOf(scroller), vh = window.innerHeight;
 
     if (progress) {
-      var max = Math.max(1, document.documentElement.scrollHeight - vh);
+      var max = Math.max(1, (scroller.scrollHeight || 0) - (scroller.clientHeight || vh));
       progress.style.transform = 'scaleX(' + clamp(y / max, 0, 1) + ')';
     }
 
-    /* Scroll skew / velocity skew */
-    var v = clamp(y - lastY, -80, 80);
-    lastY = y;
-    if (Math.abs(v) > 0.4) skew += (clamp(v * 0.16, -8, 8) - skew) * 0.5;
-    else skew *= 0.85;
-    for (var i = 0; i < skewEls.length; i++) {
-      skewEls[i].style.transform = 'skewY(' + skew.toFixed(3) + 'deg)';
+    /* Scroll skew / velocity skew (dilewati bila reduced motion) */
+    if (!reduceMotion) {
+      var v = clamp(y - lastY, -80, 80);
+      lastY = y;
+      if (Math.abs(v) > 0.4) skew += (clamp(v * 0.16, -8, 8) - skew) * 0.5;
+      else skew *= 0.85;
+      for (var i = 0; i < skewEls.length; i++) {
+        skewEls[i].style.transform = 'skewY(' + skew.toFixed(3) + 'deg)';
+      }
+      if (Math.abs(skew) > 0.05) schedule();
+    } else {
+      lastY = y;
     }
-    if (Math.abs(skew) > 0.05) schedule(true);
 
-    /* Parallax */
-    for (var j = 0; j < paraEls.length; j++) {
-      var el = paraEls[j];
-      var r = el.getBoundingClientRect();
-      if (r.bottom < -240 || r.top > vh + 240) continue;
-      var speed = parseFloat(el.getAttribute('data-para')) || 0;
-      var dy = (r.top + r.height / 2 - vh / 2) * speed * -1;
-      el.style.transform = 'translate3d(0,' + dy.toFixed(1) + 'px,0)';
+    /* Parallax (dilewati bila reduced motion) */
+    if (!reduceMotion) {
+      for (var j = 0; j < paraEls.length; j++) {
+        var el = paraEls[j];
+        var r = el.getBoundingClientRect();
+        if (r.bottom < -240 || r.top > vh + 240) continue;
+        var speed = parseFloat(el.getAttribute('data-para')) || 0;
+        var dy = (r.top + r.height / 2 - vh / 2) * speed * -1;
+        el.style.transform = 'translate3d(0,' + dy.toFixed(1) + 'px,0)';
+      }
     }
 
     /* Pinned horizontal scrub */
@@ -788,7 +830,6 @@
 
   /* Aurora interaktif: blob perlahan mengikuti pergerakan kursor */
   var auroraBlobs = [].slice.call(root.querySelectorAll('.aogi-aurora-blob'));
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (auroraBlobs.length && !reduceMotion) {
     listen(window, 'mousemove', function (e) {
       var cx = e.clientX / window.innerWidth - 0.5;
