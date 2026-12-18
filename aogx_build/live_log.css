@@ -3,12 +3,12 @@
    mengubah backdrop sama sekali, jadi yang terlihat hanya orb bercahayanya.
    Poster transparan dipakai saat video tidak bisa diputar atau pengguna
    mengaktifkan prefers-reduced-motion. */
-.aogi-loader{display:flex;align-items:center;gap:0;margin:6px 0 12px;font-family:"Plus Jakarta Sans",system-ui,sans-serif}
+.aogi-loader{display:flex;align-items:center;gap:6px;margin:6px 0 12px;font-family:"Plus Jakarta Sans",system-ui,sans-serif}
 .aogi-loader-media{flex:none;display:inline-block;line-height:0;mix-blend-mode:screen}
-.aogi-loader-video{display:block;height:78px;width:auto;border-radius:14px}
-.aogi-loader-still{display:none;height:72px;width:auto}
+.aogi-loader-video{display:block;height:64px;width:auto;border-radius:12px}
+.aogi-loader-still{display:none;height:58px;width:auto}
 /* Teks aktivitas (Thinking / Reading / Writing / Testing) dengan cahaya yang berjalan */
-.aogi-glow{font-weight:700;font-size:.98rem;letter-spacing:-.01em;color:transparent;margin-left:-10px;
+.aogi-glow{font-weight:700;font-size:.98rem;letter-spacing:-.01em;color:transparent;
   background:linear-gradient(100deg,#6f6f7c 0%,#6f6f7c 38%,#ffffff 50%,#6f6f7c 62%,#6f6f7c 100%);
   background-size:260% 100%;-webkit-background-clip:text;background-clip:text;
   animation:aogi-sweep 1.9s linear infinite;filter:drop-shadow(0 0 7px rgba(196,181,253,.6))}
