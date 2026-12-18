@@ -124,7 +124,7 @@ def test_task_dashboard_renders_project_operations_and_panels(monkeypatch):
     app.run()
 
     assert not app.exception
-    assert [tab.label for tab in app.tabs] == ["Task graph", "Timeline", "Temuan", "File & laporan"]
+    assert [tab.label.split("  ·")[0].strip() for tab in app.tabs] == ["◈  Task graph", "◷  Timeline", "⚑  Temuan", "▤  File & laporan"]
     rendered = "\n".join(item.value for item in app.markdown)
     assert "Task command center" in rendered
     assert "Agent workload" in rendered

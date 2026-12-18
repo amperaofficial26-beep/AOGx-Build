@@ -1359,7 +1359,14 @@ def _render_task_page_content() -> None:
     except Exception as exc:  # noqa: BLE001
         events = []
         events_error = str(exc)
+    try:
+        files = project_files(chosen_id)
+        files_error = None
+    except Exception as exc:  # noqa: BLE001
+        files = []
+        files_error = str(exc)
 
+    open_bug_count = sum(str(bug.get("status") or "open") == "open" for bug in bugs)
     st.markdown(_task_dashboard_markup(projects, project, tasks, bugs, events), unsafe_allow_html=True)
     status = status_label(project.get("status"))
     progress = max(0, min(100, int(project.get("progress") or 0)))
@@ -1369,7 +1376,12 @@ def _render_task_page_content() -> None:
     _render_task_controls(project)
     if tasks_error:
         st.warning(f"Task belum dapat dimuat: {tasks_error}")
-    tabs = st.tabs(["Task graph", "Timeline", "Temuan", "File & laporan"])
+    tabs = st.tabs([
+        f"◈  Task graph  ·  {len(tasks)}",
+        f"◷  Timeline  ·  {len(events)}",
+        f"⚑  Temuan  ·  {open_bug_count}",
+        "▤  File & laporan",
+    ])
 
     with tabs[0]:
         if not tasks:
@@ -1424,11 +1436,8 @@ def _render_task_page_content() -> None:
             st.success("Belum ada temuan yang tercatat.")
 
     with tabs[3]:
-        try:
-            files = project_files(chosen_id)
-        except Exception as exc:  # noqa: BLE001
-            files = []
-            st.warning(f"Daftar file belum dapat dimuat: {exc}")
+        if files_error:
+            st.warning(f"Daftar file belum dapat dimuat: {files_error}")
         if files:
             st.caption(f"{len(files)} file · ZIP mencakup seluruh file workspace yang tersedia.")
             file_options = [str(item.get("path") or "") for item in files]
