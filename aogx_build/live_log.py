@@ -21,7 +21,8 @@ from .utils import json_loads
 
 ROOT = Path(__file__).resolve().parent.parent
 CSS_PATH = Path(__file__).with_name("live_log.css")
-LOGO_PATH = ROOT / "assets" / "aogx-logo-mini.png"
+LOADING_VIDEO_PATH = ROOT / "assets" / "loading-anim.mp4"
+LOADING_POSTER_PATH = ROOT / "assets" / "loading-poster.png"
 
 AGENT_LABELS = {
     "project_manager": "Project Manager",
@@ -60,8 +61,14 @@ def load_css() -> str:
 
 
 @lru_cache(maxsize=1)
-def _logo_data_uri() -> str:
-    data = base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+def _loading_video_uri() -> str:
+    data = base64.b64encode(LOADING_VIDEO_PATH.read_bytes()).decode("ascii")
+    return f"data:video/mp4;base64,{data}"
+
+
+@lru_cache(maxsize=1)
+def _loading_poster_uri() -> str:
+    data = base64.b64encode(LOADING_POSTER_PATH.read_bytes()).decode("ascii")
     return f"data:image/png;base64,{data}"
 
 
@@ -78,12 +85,24 @@ def verb_for(agent: str | None) -> str:
 
 
 def loader_html(verb: str = "Thinking", detail: str = "") -> str:
-    """Logo kecil berputar (pelan-cepat-pelan-cepat) + teks dengan glow berjalan."""
+    """Video loading (orb bercahaya) + teks dengan glow berjalan.
+
+    Latar hitam video dihilangkan lewat ``mix-blend-mode: screen`` — piksel
+    hitam murni menyatu sempurna dengan tema gelap, sehingga yang tampak hanya
+    orb bercahayanya. Poster transparan (alpha asli) dipakai sebagai ``poster``
+    dan sebagai pengganti diam saat ``prefers-reduced-motion`` aktif.
+    """
     dots = "".join(f'<i style="animation-delay:{index * 0.2}s">.</i>' for index in range(3))
     extra = f'<span class="aogi-detail">{escape(detail)}</span>' if detail else ""
+    video = (
+        '<video class="aogi-loader-video" autoplay muted loop playsinline '
+        f'poster="{_loading_poster_uri()}" aria-hidden="true">'
+        f'<source src="{_loading_video_uri()}" type="video/mp4"></video>'
+    )
+    still = f'<img class="aogi-loader-still" src="{_loading_poster_uri()}" alt="">'
     return (
         '<div class="aogi-loader" role="status" aria-live="polite">'
-        f'<span class="aogi-logo-wrap"><img class="aogi-spin" src="{_logo_data_uri()}" alt=""></span>'
+        f'<span class="aogi-loader-media">{video}{still}</span>'
         f'<span class="aogi-glow">{escape(verb)}<span class="aogi-dots">{dots}</span></span>'
         f"{extra}</div>"
     )
