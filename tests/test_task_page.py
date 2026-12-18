@@ -52,6 +52,20 @@ def test_task_dashboard_renders_project_operations_and_panels(monkeypatch):
             "description": "Build the application",
             "output": {},
         },
+        {
+            "id": "task-3",
+            "name": "testing",
+            "agent": "testing_engineer",
+            "status": "failed",
+            "attempts": 2,
+            "max_attempts": 2,
+            "duration_ms": 8300,
+            "dependencies": ["integration"],
+            "owned_paths": [],
+            "description": "Run static checks",
+            "error": "test failure needs review",
+            "output": {"status": "failed"},
+        },
     ]
     monkeypatch.setattr(routes, "list_projects", lambda: [project])
     monkeypatch.setattr(routes, "get_project", lambda _project_id: project)
@@ -116,3 +130,7 @@ def test_task_dashboard_renders_project_operations_and_panels(monkeypatch):
     assert "Agent workload" in rendered
     assert "Review edge case" in rendered
     assert "Aktivitas terbaru" in rendered
+    assert "aogi-task-detail-grid" in rendered
+    assert "aogi-task-detail-card is-running" in rendered
+    assert "aogi-task-detail-card is-failed" in rendered
+    assert "test failure needs review" in rendered

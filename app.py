@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import io
+import json
 import time
 import zipfile
 import uuid
@@ -1136,6 +1137,60 @@ def _render_task_controls(project: dict[str, Any]) -> None:
                     st.error(f"Aksi gagal: {exc}")
 
 
+def _task_cards_markup(tasks: list[dict[str, Any]]) -> str:
+    """Color-coded task cards, with compact details and expandable outputs."""
+    icons = {
+        "succeeded": "✓",
+        "running": "↻",
+        "pending": "◷",
+        "failed": "!",
+        "skipped": "↷",
+        "cancelled": "×",
+        "superseded": "↗",
+    }
+    cards = []
+    for task in tasks:
+        state = str(task.get("status") or "unknown").lower()
+        css_state = state if state in icons else "unknown"
+        name = escape(status_label(task.get("name")))
+        agent = escape(status_label(task.get("agent")))
+        description = escape(str(task.get("description") or "Agent task")[:150])
+        attempts = escape(f"{task.get('attempts', 0)} / {task.get('max_attempts', 0)}")
+        capability = escape(str(task.get("capability") or "general").replace("_", " ").title())
+        duration = int(task.get("duration_ms") or 0)
+        dependencies = task.get("dependencies") or []
+        dependency_text = escape(", ".join(map(str, dependencies)) if dependencies else "Tidak ada")
+        owned_paths = task.get("owned_paths") or []
+        path_text = escape(", ".join(map(str, owned_paths[:3])))
+        error = str(task.get("error") or "")
+        output = task.get("output") or {}
+        detail_blocks = []
+        if error:
+            detail_blocks.append(f'<div class="aogi-task-card-error">{escape(error[:300])}</div>')
+        if output:
+            serialized = json.dumps(output, ensure_ascii=False, indent=2, default=str)
+            if len(serialized) > 12000:
+                serialized = serialized[:12000] + chr(10) + "… output dipotong"
+            detail_blocks.append(
+                '<details class="aogi-task-card-output"><summary>Detail output</summary>'
+                f'<pre>{escape(serialized)}</pre></details>'
+            )
+        cards.append(
+            f'<article class="aogi-task-detail-card is-{css_state}">'
+            f'<div class="aogi-task-card-head"><span class="aogi-task-card-icon">{icons.get(state, "·")}</span>'
+            f'<span class="aogi-task-card-status">{escape(status_label(state))}</span></div>'
+            f'<h3 class="aogi-task-card-title">{name}</h3>'
+            f'<div class="aogi-task-card-agent">{agent}</div>'
+            f'<p class="aogi-task-card-description">{description}</p>'
+            f'<div class="aogi-task-card-meta"><span>{capability}</span><span>Percobaan {attempts}</span><span>{duration / 1000:.1f} dtk</span></div>'
+            f'<div class="aogi-task-card-dependency"><b>Dependensi</b><span>{dependency_text}</span></div>'
+            + (f'<div class="aogi-task-card-path">File · {path_text}</div>' if path_text else "")
+            + "".join(detail_blocks)
+            + "</article>"
+        )
+    return '<div class="aogi-task-detail-grid">' + "".join(cards) + "</div>"
+
+
 def _task_dashboard_markup(
     projects: list[dict[str, Any]],
     project: dict[str, Any],
@@ -1327,28 +1382,7 @@ def _render_task_page_content() -> None:
             summary = st.columns(4)
             for column, label, state in zip(summary, ("Berjalan", "Menunggu", "Selesai", "Gagal"), ("running", "pending", "succeeded", "failed")):
                 column.metric(label, counts.get(state, 0))
-            for task in tasks:
-                task_name = status_label(task.get("name"))
-                task_status = status_label(task.get("status"))
-                agent = status_label(task.get("agent"))
-                attempts = f"{task.get('attempts', 0)} / {task.get('max_attempts', 0)}"
-                with st.expander(f"{task_status} · {task_name} — {agent}", expanded=task.get("status") in {"running", "failed"}):
-                    st.write(task.get("description") or "")
-                    details = st.columns(3)
-                    details[0].caption(f"Capability: {task.get('capability') or '—'}")
-                    details[1].caption(f"Percobaan: {attempts}")
-                    details[2].caption(f"Durasi: {int(task.get('duration_ms') or 0) / 1000:.1f} dtk")
-                    dependencies = task.get("dependencies") or []
-                    st.caption("Dependensi: " + (", ".join(map(str, dependencies)) if dependencies else "Tidak ada"))
-                    owned_paths = task.get("owned_paths") or []
-                    if owned_paths:
-                        st.caption("Area file: " + ", ".join(map(str, owned_paths[:8])))
-                    if task.get("error"):
-                        st.error(str(task["error"]))
-                    output = task.get("output") or {}
-                    if output:
-                        with st.expander("Detail output"):
-                            st.json(output)
+            st.markdown(_task_cards_markup(tasks), unsafe_allow_html=True)
 
     with tabs[1]:
         if events_error:
