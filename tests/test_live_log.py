@@ -11,9 +11,12 @@ def _project(project_id: str = "proj-live") -> str:
     return project_id
 
 
-def test_loader_has_logo_and_glow_text():
+def test_loader_has_video_and_glow_text():
     html = live_log.loader_html("Writing", "Developer · Develop app")
-    assert "aogi-spin" in html and "data:image/png;base64," in html
+    assert "aogi-loader-video" in html
+    assert "data:video/mp4;base64," in html
+    assert "data:image/png;base64," in html  # poster transparan
+    assert "autoplay" in html and "muted" in html and "loop" in html and "playsinline" in html
     assert "Writing" in html and "aogi-glow" in html
     assert "\n" not in html
 
@@ -31,12 +34,13 @@ def test_verbs_follow_agent():
     assert live_log.current_activity([{"status": "running", "agent": "testing_engineer", "name": "testing"}])[0] == "Analyzing"
 
 
-def test_css_rotation_is_two_slow_then_five_fast_turns():
+def test_css_removes_video_background_and_respects_reduced_motion():
     css = live_log.load_css()
-    assert "@keyframes aogi-spin" in css and "@keyframes aogi-sweep" in css
-    assert "rotate(720deg)" in css  # 2 putaran santai
-    assert "rotate(2520deg)" in css  # + 5 putaran cepat
-    assert "cubic-bezier(.5,.08,.5,.92)" in css  # kecepatan menyambung halus
+    # Latar hitam video dihilangkan lewat blend screen.
+    assert "mix-blend-mode:screen" in css and "aogi-loader-video" in css
+    assert "@keyframes aogi-sweep" in css
+    # prefers-reduced-motion: video berhenti, poster diam yang tampil.
+    assert "prefers-reduced-motion:reduce" in css and "aogi-loader-still" in css
 
 
 def test_assistant_avatar_is_hidden():

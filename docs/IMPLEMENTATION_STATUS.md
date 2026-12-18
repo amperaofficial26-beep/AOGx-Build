@@ -23,6 +23,13 @@
 - [x] Preview server & endpoint preview — pengguna menjalankan aplikasi sendiri setelah unduh ZIP
 - [x] Eksekusi install/test/build/smoke oleh Testing Engineer — diganti analisis kode murni
 
+## Loader "Thinking" pakai video sendiri (18 Desember 2026)
+
+- Loader live log (Thinking/Writing/Reviewing...) kini memakai **video milik user** (`assets/loading.mp4`): proses ulang jadi `assets/loading-anim.mp4` (360x270, tanpa audio, 75 KB) + `assets/loading-poster.png` **transparan asli** (alpha dikunci dari latar hitam, 17 KB).
+- **Latar belakang hitam dihilangkan** dengan `mix-blend-mode: screen` pada `.aogi-loader-media` — piksel hitam murni (0,0,0) tidak mengubah backdrop sama sekali, jadi di tema gelap yang terlihat hanya orb bercahayanya (komposit setara alpha asli). Enkripsi video ber-alpha (WebM VP9a) tidak tersedia di toolchain sandbox, jadi pendekatan blend screen (standar industri untuk konten glow-on-black) dipakai sebagai gantinya; poster PNG memakai alpha sungguhan untuk fallback & `prefers-reduced-motion` (video berhenti, poster diam tampil).
+- Sekaligus memperbaiki crash loader: dependensi `assets/aogx-logo-mini.png` (dihapus user dari main) dilepas.
+- Verifikasi: 206 automated tests lulus (tes loader diperbarui: video + poster + atribut autoplay/muted/loop/playsinline, aturan blend screen, dan penghormatan prefers-reduced-motion).
+
 ## Skill Interactive Effects + gudang efek (13 Desember 2026)
 
 - Plugin baru `aogx_build/skills/packs/interactive-effects/` dengan struktur **satu skill utama + file referensi per kategori**: `SKILL.md` berisi **aturan memilih efek menurut jenis aplikasi** (alat/kalkulator → efek ringan & cepat; landing page/portofolio → efek scroll, teks, 3D lebih ramai; dashboard → grafik interaktif + transisi halus; game/acara → partikel, fisika, suara; form/CRUD → micro-interaction; semua → lancar di HP, `prefers-reduced-motion`, efek tidak pernah mengganggu fungsi utama) plus **alur otomatis**: AI mengenali jenis aplikasi, memilih 3-6 efek sendiri, lalu langsung membangun tanpa bertanya soal efek (contoh bawaan: "buatkan aplikasi penghitung uang" → odometer, tombol membal + ripple, getar + bunyi dengan tombol mute, confetti saat target).
