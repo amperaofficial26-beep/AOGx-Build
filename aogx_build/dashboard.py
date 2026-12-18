@@ -14,6 +14,7 @@ CSS/JS animasi berjalan langsung di halaman Streamlit tanpa iframe.
 from __future__ import annotations
 
 import base64
+from functools import lru_cache
 from pathlib import Path
 
 import streamlit as st
@@ -23,7 +24,16 @@ TEMPLATE_PATH = Path(__file__).resolve().parent / "dashboard_page.html"
 ASSETS = ROOT / "assets"
 
 
-def _data_uri(path: Path, mime: str) -> str:
+@lru_cache(maxsize=8)
+def _data_uri(path_str: str, mime: str) -> str:
+    """Data URI base64 untuk aset gambar.
+
+    Di-cache: dashboard_html() dipanggil pada setiap rerun Streamlit
+    (mis. toggle sidebar), dan meng-encode ulang ~500 KB gambar tiap kali
+    memboroskan CPU. Aset gambar jarang berubah; restart proses cukup
+    untuk memuat ulang bila file diganti.
+    """
+    path = Path(path_str)
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
@@ -37,10 +47,10 @@ def dashboard_html(*, fresh_entry: bool = True) -> str:
     """
     html = TEMPLATE_PATH.read_text(encoding="utf-8")
     substitutions = {
-        "%%HERO%%": _data_uri(ASSETS / "dashboard" / "hero-ai.jpg", "image/jpeg"),
-        "%%AGENTS%%": _data_uri(ASSETS / "dashboard" / "ai-agents.jpg", "image/jpeg"),
-        "%%WORKFLOW%%": _data_uri(ASSETS / "dashboard" / "ai-workflow.jpg", "image/jpeg"),
-        "%%LOGO_WHITE%%": _data_uri(ASSETS / "aogx-logo-white.png", "image/png"),
+        "%%HERO%%": _data_uri(str(ASSETS / "dashboard" / "hero-ai.jpg"), "image/jpeg"),
+        "%%AGENTS%%": _data_uri(str(ASSETS / "dashboard" / "ai-agents.jpg"), "image/jpeg"),
+        "%%WORKFLOW%%": _data_uri(str(ASSETS / "dashboard" / "ai-workflow.jpg"), "image/jpeg"),
+        "%%LOGO_WHITE%%": _data_uri(str(ASSETS / "aogx-logo-white.png"), "image/png"),
         "%%FRESH%%": "true" if fresh_entry else "false",
     }
     for marker, value in substitutions.items():
